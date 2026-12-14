@@ -65,6 +65,6 @@ pub fn document_input(document: &Document, text: String, files: CompileFiles) ->
     } else {
         ProjectInput::single(text, files.files)
     };
-    input.inputs = files.inputs;
+    input.drawings = files.drawings;
     input
 }

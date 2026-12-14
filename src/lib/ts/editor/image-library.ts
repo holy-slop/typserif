@@ -11,7 +11,7 @@ export interface LibraryImage {
 export interface PickerImage {
     key: string;
     name: string;
-    /** Set on a drawing used by its path through `sys.inputs`, as Typst does. */
+    /** Set on a drawing shown by its path with the `utils` package's `drawing`, as Typst does. */
     drawingPath?: string;
     /** Set on a drawing's picture used as a named file, as LaTeX does. */
     drawingFile?: boolean;
@@ -35,7 +35,6 @@ export interface ImageCodeFormat {
     withCaption: (code: string, caption: string) => string;
 }
 
-export const DRAWING_INPUT_SUFFIX = '.drawing';
 export const DRAWING_IMPORT = '#import "@typserif/utils:0.1.0": drawing';
 
 export function typstString(text: string) {

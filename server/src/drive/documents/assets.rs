@@ -168,11 +168,11 @@ async fn with_data(state: &AppState, files: Vec<ReadableFile>) -> Vec<(File, Vec
         .collect()
 }
 
-/// What compiling a document reads besides its text: its files, and the `sys.inputs`
-/// values that hold the drawings it uses.
+/// What compiling a document reads besides its text: its files, and whose drawings it
+/// may show.
 pub struct CompileFiles {
     pub files: HashMap<String, Vec<u8>>,
-    pub inputs: HashMap<String, Vec<u8>>,
+    pub drawings: Option<crate::drive::drawing_images::DrawingSource>,
 }
 
 pub async fn compile_files(
@@ -182,19 +182,18 @@ pub async fn compile_files(
     user_id: &Option<String>,
     text: Option<&str>,
 ) -> CompileFiles {
-    let source = match text {
-        Some(text) => text.to_string(),
-        None => crate::drive::documents::versions::current_text(state, &document.id).await.unwrap_or_default(),
-    };
     let reader = crate::drive::drawing_images::reader_for(&document.owner_id, role, user_id);
-    let sources = [source.as_str()];
-    let (drawing_files, inputs) = if crate::compile::latex::is_latex(document) {
-        (crate::drive::drawing_images::latex_images(state, &document.owner_id, &sources, reader.as_deref()).await, HashMap::new())
+    let (drawing_files, drawings) = if crate::compile::latex::is_latex(document) {
+        let source = match text {
+            Some(text) => text.to_string(),
+            None => crate::drive::documents::versions::current_text(state, &document.id).await.unwrap_or_default(),
+        };
+        (crate::drive::drawing_images::latex_images(state, &document.owner_id, &[source.as_str()], reader.as_deref()).await, None)
     } else {
-        (HashMap::new(), crate::drive::drawing_images::compile_inputs(state, &document.owner_id, &sources, reader.as_deref()).await)
+        (HashMap::new(), Some(crate::drive::drawing_images::DrawingSource { owner_id: document.owner_id.clone(), reader }))
     };
     let files = collect_files(state, document, role, user_id, drawing_files).await;
-    CompileFiles { files, inputs }
+    CompileFiles { files, drawings }
 }
 
 async fn collect_files(

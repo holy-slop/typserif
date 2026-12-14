@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use axum::extract::{Multipart, Path, Query, State};
 use axum::http::{header, StatusCode};
@@ -9,6 +9,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 
 use crate::accounts::signed_in::SignedInUser;
+use crate::compile::compiler::ProjectInput;
 use crate::compile::latex::{is_drawing, DRAWING_LANGUAGE};
 use crate::db::{sql, timestamp_now};
 use crate::sharing::access::{self, AccessRole};
@@ -304,30 +305,71 @@ fn drawing_path(folder: Option<&str>, title: &str) -> String {
     }
 }
 
-/// The `sys.inputs` key under which a drawing's SVG image is passed to Typst.
+/// The `sys.inputs` key under which a drawing's SVG image is passed to Typst, such as
+/// `/Folder/My drawing.drawing` for the drawing at `Folder/My drawing`.
 pub fn input_key(path: &str) -> String {
-    format!("{path}{INPUT_SUFFIX}")
+    format!("/{}{INPUT_SUFFIX}", path.strip_prefix('/').unwrap_or(path))
 }
 
-/// The ways a source may write a drawing's path: with or without a leading slash.
-const PATH_PREFIXES: [&str; 2] = ["", "/"];
+/// The label of the `metadata` that the `utils` package's `drawing` helper places for
+/// each drawing it shows, holding the drawing's `sys.inputs` key.
+pub const REQUEST_LABEL: &str = "typserif-drawing";
 
-fn is_written(source: &str, path: &str) -> bool {
-    let escaped = path.replace('\\', "\\\\").replace('"', "\\\"");
-    [path, escaped.as_str()]
-        .iter()
-        .any(|written| source.contains(&format!("\"{written}\"")) || source.contains(&format!("\"{written}{INPUT_SUFFIX}\"")))
+/// The `sys.inputs` key listing, one per line, the drawing keys the server looked up.
+/// The helper reports a missing drawing only for keys on this list; for any other key it
+/// shows nothing, so a first compile can find out which drawings to look up.
+pub const LOOKED_UP_INPUT: &str = "typserif/drawings";
+
+/// Only sources that import the `utils` package can show drawings.
+const UTILS_IMPORT: &str = "@typserif/utils";
+
+/// Whose drawings a compile may show, and who reads them: `reader` is `None` when the
+/// reader may open all of the owner's drawings.
+#[derive(Clone, Debug)]
+pub struct DrawingSource {
+    pub owner_id: String,
+    pub reader: Option<String>,
 }
 
-/// The forms of the path, such as `Folder/My drawing` and `/Folder/My drawing`, that a
-/// source names.
-fn written_forms(source: &str, path: &str) -> Vec<String> {
-    PATH_PREFIXES.iter().map(|prefix| format!("{prefix}{path}")).filter(|form| is_written(source, form)).collect()
+pub fn may_show_drawings(input: &ProjectInput) -> bool {
+    input.drawings.is_some()
+        && input
+            .files
+            .iter()
+            .any(|(path, data)| path.ends_with(".typ") && std::str::from_utf8(data).is_ok_and(|text| text.contains(UTILS_IMPORT)))
 }
 
-#[cfg(test)]
-fn is_referenced(source: &str, path: &str) -> bool {
-    !written_forms(source, path).is_empty()
+/// The `sys.inputs` for the drawings with these keys: each drawing the reader may open
+/// once, under its key, plus the list of keys looked up.
+pub async fn lookup(state: &AppState, source: &DrawingSource, keys: &BTreeSet<String>) -> HashMap<String, Vec<u8>> {
+    let mut inputs = HashMap::new();
+    if keys.is_empty() {
+        return inputs;
+    }
+    for drawing in owner_drawings(state, &source.owner_id).await {
+        let key = input_key(&drawing.path);
+        if !keys.contains(&key) || inputs.contains_key(&key) || !can_open(state, &drawing.id, source.reader.as_deref()).await {
+            continue;
+        }
+        if let Some(bytes) = export_bytes(state, &drawing.id, ImageFormat::Svg).await {
+            inputs.insert(key, bytes);
+        }
+    }
+    let listed: Vec<&str> = keys.iter().map(String::as_str).collect();
+    inputs.insert(LOOKED_UP_INPUT.to_string(), listed.join("\n").into_bytes());
+    inputs
+}
+
+/// Gives the input the drawings it shows. Which drawings those are is only known by
+/// running the helper, so a first compile without drawings collects the keys the helper
+/// asks for; sources that do not import the `utils` package skip it.
+pub async fn resolve(state: &AppState, input: &mut ProjectInput) {
+    let Some(source) = input.drawings.clone().filter(|_| may_show_drawings(input)) else {
+        return;
+    };
+    let probe = input.clone();
+    let keys = crate::compile::compiler::run_blocking(move |compiler| compiler.drawing_requests(probe)).await.unwrap_or_default();
+    input.inputs.extend(lookup(state, &source, &keys.into_iter().collect()).await);
 }
 
 async fn owner_drawings(state: &AppState, owner_id: &str) -> Vec<OwnerDrawing> {
@@ -368,45 +410,6 @@ async fn can_open(state: &AppState, drawing_id: &str, reader: Option<&str>) -> b
 pub fn reader_for(owner_id: &str, role: AccessRole, user_id: &Option<String>) -> Option<String> {
     let reads_everything = role == AccessRole::Owner || !role.can_edit() || user_id.as_deref() == Some(owner_id);
     if reads_everything { None } else { user_id.clone() }
-}
-
-/// The paths of the owner's drawings, such as `Folder/My drawing`, used to notice when a
-/// source starts or stops using one.
-pub async fn drawing_paths(state: &AppState, owner_id: &str) -> Vec<String> {
-    owner_drawings(state, owner_id).await.into_iter().map(|drawing| drawing.path).collect()
-}
-
-pub fn referenced_paths(paths: &[String], sources: &[&str]) -> Vec<String> {
-    let mut forms: Vec<String> = paths.iter().flat_map(|path| sources.iter().flat_map(move |source| written_forms(source, path))).collect();
-    forms.sort();
-    forms.dedup();
-    forms
-}
-
-/// The SVG images of the owner's drawings that the sources name, keyed for `sys.inputs`
-/// by the drawing's path in the owner's drive as the sources write it, such as
-/// `Folder/My drawing.drawing` or `/Folder/My drawing.drawing`.
-pub async fn compile_inputs(state: &AppState, owner_id: &str, sources: &[&str], reader: Option<&str>) -> HashMap<String, Vec<u8>> {
-    let mut inputs = HashMap::new();
-    for drawing in owner_drawings(state, owner_id).await {
-        let mut keys: Vec<String> = sources
-            .iter()
-            .flat_map(|source| written_forms(source, &drawing.path))
-            .map(|form| input_key(&form))
-            .filter(|key| !inputs.contains_key(key))
-            .collect();
-        keys.sort();
-        keys.dedup();
-        if keys.is_empty() || !can_open(state, &drawing.id, reader).await {
-            continue;
-        }
-        if let Some(bytes) = export_bytes(state, &drawing.id, ImageFormat::Svg).await {
-            for key in keys {
-                inputs.insert(key, bytes.clone());
-            }
-        }
-    }
-    inputs
 }
 
 /// LaTeX has no `sys.inputs`, so LaTeX sources still find drawings as files named after
@@ -500,7 +503,7 @@ pub async fn drawing_reference(
 
 #[cfg(test)]
 mod tests {
-    use super::{folder_paths, image_name, is_referenced, written_forms, ImageFormat};
+    use super::{folder_paths, image_name, input_key, ImageFormat};
 
     #[test]
     fn folder_paths_follow_parents() {
@@ -519,14 +522,9 @@ mod tests {
     }
 
     #[test]
-    fn references_need_the_whole_quoted_path() {
-        assert!(is_referenced(r#"#drawing("Folder/My file")"#, "Folder/My file"));
-        assert!(is_referenced(r#"#image(sys.inputs.at("Folder/My file.drawing"))"#, "Folder/My file"));
-        assert!(!is_referenced(r#"#drawing("Folder/My file 2")"#, "Folder/My file"));
-        assert!(!is_referenced("My file", "My file"));
-        assert!(is_referenced(r#"#drawing("/Folder/My file")"#, "Folder/My file"));
-        assert!(is_referenced(r#"#image(sys.inputs.at("/Folder/My file.drawing"))"#, "Folder/My file"));
-        assert!(is_referenced(r#"#drawing("Say \"hi\"")"#, r#"Say "hi""#));
+    fn keys_have_one_leading_slash() {
+        assert_eq!(input_key("Folder/My file"), "/Folder/My file.drawing");
+        assert_eq!(input_key("/Folder/My file"), "/Folder/My file.drawing");
     }
 
     #[test]
@@ -538,10 +536,4 @@ mod tests {
         assert_eq!(image_name("   ", ImageFormat::Svg), "drawing.svg");
     }
 
-    #[test]
-    fn each_written_form_gets_its_own_key() {
-        let source = r#"#drawing("Folder/My file") #drawing("/Folder/My file")"#;
-        assert_eq!(written_forms(source, "Folder/My file"), vec!["Folder/My file", "/Folder/My file"]);
-        assert_eq!(written_forms(r#"#drawing("/Folder/My file")"#, "Folder/My file"), vec!["/Folder/My file"]);
-    }
 }

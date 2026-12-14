@@ -38,13 +38,7 @@ The easiest way is **Insert → Image** in the editor, or `/image`: drawings are
 #drawing("School/Math", width: 80%)
 ```
 
-Without the package, the drawing's picture is in `sys.inputs`, under its path followed by `.drawing`:
-
-```typst
-#image(sys.inputs.at("School/Math.drawing"), width: 80%)
-```
-
-Write the path as one piece of text in quotes, as above: Typserif reads it from your document to know which drawings to send, so a path put together from pieces, such as `"School/" + name`, is not found.
+Typserif sends a drawing to Typst only when `drawing` from the package asks for it, so a document that shows no drawings gets none. The path may be put together from pieces, such as `"School/" + name`, and you may import `drawing` under another name. A function of your own that is also called `drawing` does not send anything. Each drawing is in `sys.inputs` once, under its path with a leading slash and followed by `.drawing`, such as `/School/Math.drawing`, but only after `drawing` has asked for it.
 
 LaTeX cannot use `sys.inputs` or SVG pictures, so LaTeX documents use the drawing as a file named after its title: the drawing **Math** is `Math.png`, and spaces and characters such as `/` become `-`. Choose **Also keep a PNG version (for LaTeX)** in the drawing's menu, then:
 
