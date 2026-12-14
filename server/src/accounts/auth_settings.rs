@@ -6,6 +6,7 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use crate::accounts::login_guard::LockoutRules;
+use crate::accounts::sso::SsoRegistry;
 use crate::admin::site_settings::{load_settings, save_settings};
 use crate::AppState;
 
@@ -14,6 +15,7 @@ const EMAIL_CODE_LOGIN_KEY: &str = "auth.email_code_login_enabled";
 const REQUIRE_VERIFICATION_KEY: &str = "auth.require_email_verification";
 const AUTO_CREATE_KEY: &str = "auth.auto_create_accounts";
 const DISABLED_PROVIDERS_KEY: &str = "auth.disabled_providers";
+const REGISTRATION_PROVIDER_KEY: &str = "auth.registration_provider";
 const MAX_FAILED_LOGINS_KEY: &str = "auth.max_failed_logins";
 const LOCKOUT_MINUTES_KEY: &str = "auth.lockout_minutes";
 const SESSION_DAYS_KEY: &str = "auth.session_days";
@@ -39,6 +41,8 @@ pub struct AuthSettings {
     pub require_email_verification: bool,
     pub auto_create_accounts: bool,
     pub disabled_providers: Vec<String>,
+    #[serde(default)]
+    pub registration_provider: Option<String>,
     pub max_failed_logins: i64,
     pub lockout_minutes: i64,
     pub session_days: i64,
@@ -72,6 +76,7 @@ impl Default for AuthSettings {
             require_email_verification: false,
             auto_create_accounts: false,
             disabled_providers: Vec::new(),
+            registration_provider: None,
             max_failed_logins: 5,
             lockout_minutes: 15,
             session_days: 30,
@@ -93,6 +98,28 @@ impl AuthSettings {
 
     pub fn provider_enabled(&self, provider_id: &str) -> bool {
         !self.disabled_providers.iter().any(|disabled| disabled == provider_id)
+    }
+
+    /// Whether signing in with a provider may create an account. A registration provider
+    /// sends people off to sign up there, so it always needs accounts to be created.
+    pub fn creates_accounts(&self) -> bool {
+        self.auto_create_accounts || self.registration_provider.is_some()
+    }
+
+    fn validate_registration_provider(&self, sso: &SsoRegistry) -> Result<(), ApiError> {
+        let Some(provider_id) = self.registration_provider.as_deref().filter(|id| !id.trim().is_empty()) else {
+            return Ok(());
+        };
+        let Some(provider) = sso.configured_providers().find(|provider| provider.id == provider_id) else {
+            return Err((StatusCode::BAD_REQUEST, format!("'{provider_id}' is not a configured sign-in provider")));
+        };
+        if provider.registration_url.is_none() {
+            return Err((StatusCode::BAD_REQUEST, format!("{} has no registration URL", provider.name)));
+        }
+        if !self.provider_enabled(provider_id) {
+            return Err((StatusCode::BAD_REQUEST, format!("Turn on {} before using it for registration", provider.name)));
+        }
+        Ok(())
     }
 
     pub fn validate(&self) -> Result<(), ApiError> {
@@ -128,11 +155,17 @@ pub async fn load(state: &AppState) -> AuthSettings {
         password_login_enabled: flag(PASSWORD_LOGIN_KEY, defaults.password_login_enabled),
         email_code_login_enabled: flag(EMAIL_CODE_LOGIN_KEY, defaults.email_code_login_enabled),
         require_email_verification: flag(REQUIRE_VERIFICATION_KEY, defaults.require_email_verification),
-        auto_create_accounts: flag(AUTO_CREATE_KEY, defaults.auto_create_accounts),
+        auto_create_accounts: flag(AUTO_CREATE_KEY, state.sso.default_auto_create_accounts()),
         disabled_providers: settings
             .get(DISABLED_PROVIDERS_KEY)
             .map(|value| value.split(',').map(str::trim).filter(|id| !id.is_empty()).map(str::to_string).collect())
             .unwrap_or_default(),
+        // A saved empty value means "none"; only a missing value falls back to the environment.
+        registration_provider: match settings.get(REGISTRATION_PROVIDER_KEY) {
+            Some(value) => Some(value.trim().to_string()),
+            None => state.sso.default_registration_provider().map(str::to_string),
+        }
+        .filter(|id| state.sso.has_registration_url(id)),
         max_failed_logins: number(MAX_FAILED_LOGINS_KEY, defaults.max_failed_logins),
         lockout_minutes: number(LOCKOUT_MINUTES_KEY, defaults.lockout_minutes),
         session_days: number(SESSION_DAYS_KEY, defaults.session_days),
@@ -145,12 +178,14 @@ pub async fn load(state: &AppState) -> AuthSettings {
 
 pub async fn save(state: &AppState, settings: &AuthSettings) -> Result<(), ApiError> {
     settings.validate()?;
+    settings.validate_registration_provider(&state.sso)?;
     let entries = [
         (PASSWORD_LOGIN_KEY, settings.password_login_enabled.to_string()),
         (EMAIL_CODE_LOGIN_KEY, settings.email_code_login_enabled.to_string()),
         (REQUIRE_VERIFICATION_KEY, settings.require_email_verification.to_string()),
         (AUTO_CREATE_KEY, settings.auto_create_accounts.to_string()),
         (DISABLED_PROVIDERS_KEY, settings.disabled_providers.join(",")),
+        (REGISTRATION_PROVIDER_KEY, settings.registration_provider.as_deref().unwrap_or_default().trim().to_string()),
         (MAX_FAILED_LOGINS_KEY, settings.max_failed_logins.to_string()),
         (LOCKOUT_MINUTES_KEY, settings.lockout_minutes.to_string()),
         (SESSION_DAYS_KEY, settings.session_days.to_string()),
@@ -184,6 +219,14 @@ pub struct ProviderButton {
 }
 
 #[derive(Serialize)]
+pub struct RegistrationProvider {
+    pub id: String,
+    pub name: String,
+    pub kind: &'static str,
+    pub registration_url: String,
+}
+
+#[derive(Serialize)]
 pub struct AuthOptions {
     pub password_login_enabled: bool,
     pub registration_enabled: bool,
@@ -193,6 +236,7 @@ pub struct AuthOptions {
     pub verification_required: bool,
     pub min_password_length: i64,
     pub providers: Vec<ProviderButton>,
+    pub registration_provider: Option<RegistrationProvider>,
 }
 
 pub async fn auth_options(State(state): State<AppState>) -> Json<AuthOptions> {
@@ -208,6 +252,15 @@ pub async fn auth_options(State(state): State<AppState>) -> Json<AuthOptions> {
             kind: provider.kind.label(),
         })
         .collect();
+    let registration_provider = settings.registration_provider.as_deref().and_then(|provider_id| {
+        let provider = state.sso.find(provider_id).filter(|provider| settings.provider_enabled(&provider.id))?;
+        Some(RegistrationProvider {
+            id: provider.id.clone(),
+            name: provider.name.clone(),
+            kind: provider.kind.label(),
+            registration_url: provider.registration_link()?,
+        })
+    });
 
     Json(AuthOptions {
         password_login_enabled: settings.password_login_enabled,
@@ -218,5 +271,6 @@ pub async fn auth_options(State(state): State<AppState>) -> Json<AuthOptions> {
         verification_required: verification_required(&state, &settings),
         min_password_length: settings.min_password_length,
         providers,
+        registration_provider,
     })
 }

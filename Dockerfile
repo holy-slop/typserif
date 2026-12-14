@@ -90,6 +90,10 @@ COPY --from=backend-builder /app/server-binary /app/server
 #                      OIDC_<ID>_ISSUER, OIDC_<ID>_CLIENT_ID and OIDC_<ID>_CLIENT_SECRET
 # GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_HOSTED_DOMAIN   Sign in with Google
 # GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET                         Sign in with GitHub
+# OIDC_<ID>_REGISTRATION_URL, GOOGLE_REGISTRATION_URL, GITHUB_REGISTRATION_URL
+#                      Sign-up page at the provider; {redirect_url} and {client_id} are filled in
+# SSO_REGISTRATION_PROVIDER   Provider whose sign-up page is offered even with registration off
+# SSO_AUTO_CREATE_ACCOUNTS    Create accounts at first single sign-on (default: off)
 # LATEX_DIR            Sandbox and package cache for LaTeX compiles (default here: /data/latex)
 # LATEX_TIMEOUT_SECONDS, LATEX_MAX_PARALLEL, LATEX_MEMORY_MB     Limits for each LaTeX compile
 # LATEX_BUNDLE         URL or path of a tectonic bundle to use instead of the default one

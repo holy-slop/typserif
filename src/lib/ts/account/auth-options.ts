@@ -4,6 +4,10 @@ export type SignInProvider = {
     kind: 'oidc' | 'github';
 };
 
+export type RegistrationProvider = SignInProvider & {
+    registration_url: string;
+};
+
 export type AuthOptions = {
     password_login_enabled: boolean;
     registration_enabled: boolean;
@@ -13,6 +17,7 @@ export type AuthOptions = {
     verification_required: boolean;
     min_password_length: number;
     providers: SignInProvider[];
+    registration_provider: RegistrationProvider | null;
 };
 
 const fallbackOptions: AuthOptions = {
@@ -23,7 +28,8 @@ const fallbackOptions: AuthOptions = {
     email_verification_available: false,
     verification_required: false,
     min_password_length: 8,
-    providers: []
+    providers: [],
+    registration_provider: null
 };
 
 export async function fetchAuthOptions(): Promise<AuthOptions> {

@@ -17,6 +17,18 @@
     let saving = $state(false);
     let message = $state<{ kind: 'success' | 'error'; text: string } | null>(null);
 
+    let registrationCandidates = $derived(
+        overview && settings
+            ? overview.providers.filter((provider) => provider.registration_url && !settings!.disabled_providers.includes(provider.id))
+            : []
+    );
+
+    $effect(() => {
+        if (settings?.registration_provider && !registrationCandidates.some((provider) => provider.id === settings!.registration_provider)) {
+            settings.registration_provider = null;
+        }
+    });
+
     let hasChanges = $derived(settings !== null && overview !== null && JSON.stringify(settings) !== JSON.stringify(overview.settings));
 
     function apply(value: AuthenticationOverview) {
@@ -77,8 +89,31 @@
             >
                 <ToggleSwitch label="Sign-in with email codes" bind:checked={settings.email_code_login_enabled} disabled={!overview.email.configured} />
             </SettingsRow>
-            <SettingsRow label="Create accounts on first sign-in" description="Make an account when someone signs in with a provider and no account uses their email. Allowed email domains still apply.">
-                <ToggleSwitch label="Create accounts on first sign-in" bind:checked={settings.auto_create_accounts} />
+            <SettingsRow
+                label="Registration provider"
+                description={registrationCandidates.length > 0
+                    ? 'Shows a button that sends people to this provider to sign up, even when public registration is off. They then sign in with it to get an account.'
+                    : 'Set a registration URL for an enabled provider, such as OIDC_<NAME>_REGISTRATION_URL, to offer sign-up through it.'}
+                forId="registration-provider"
+            >
+                <select id="registration-provider" bind:value={settings.registration_provider} disabled={registrationCandidates.length === 0} class="{inputClass} !w-auto">
+                    <option value={null}>None</option>
+                    {#each registrationCandidates as provider (provider.id)}
+                        <option value={provider.id}>{provider.name}</option>
+                    {/each}
+                </select>
+            </SettingsRow>
+            <SettingsRow
+                label="Create accounts on first sign-in"
+                description={settings.registration_provider
+                    ? 'Always on while a registration provider is selected. Allowed email domains still apply.'
+                    : 'Make an account when someone signs in with a provider and no account uses their email. Allowed email domains still apply.'}
+            >
+                {#if settings.registration_provider}
+                    <ToggleSwitch label="Create accounts on first sign-in" checked={true} disabled />
+                {:else}
+                    <ToggleSwitch label="Create accounts on first sign-in" bind:checked={settings.auto_create_accounts} />
+                {/if}
             </SettingsRow>
             <SettingsRow
                 label="Require verified email"

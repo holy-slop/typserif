@@ -9,6 +9,7 @@
     import AuthField from '#lib/components/auth/AuthField.svelte';
     import FormNotice from '#lib/components/auth/FormNotice.svelte';
     import SsoButtons from '#lib/components/auth/SsoButtons.svelte';
+    import RegistrationProviderButton from '#lib/components/auth/RegistrationProviderButton.svelte';
     import VerifyEmailCodeForm from '#lib/components/auth/VerifyEmailCodeForm.svelte';
     import { continueSignInUrl, isPendingStep, type SignInResult } from '#lib/ts/account/sign-in';
 
@@ -99,6 +100,9 @@
         <FormNotice tone="success">
             Your account was created. We sent a link to {email}. Open it to verify your address, then sign in.
         </FormNotice>
+    {:else if options && !options.registration_enabled && options.registration_provider}
+        <RegistrationProviderButton provider={options.registration_provider} />
+        <SsoButtons providers={options.providers} showDivider />
     {:else if options && !options.registration_enabled}
         <div class="flex items-center gap-3 w-full bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 p-4 rounded-md border border-amber-200 dark:border-amber-500/20">
             <Icon icon="mdi:lock-outline" class="text-2xl flex-shrink-0" />
@@ -138,6 +142,14 @@
                 <Icon icon="mdi:arrow-right" class="text-lg group-hover:translate-x-1 transition-transform" />
             </button>
         </form>
+        {#if options?.registration_provider}
+            <div class="flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
+                <span class="h-px flex-1 bg-[var(--color-line)]"></span>
+                or
+                <span class="h-px flex-1 bg-[var(--color-line)]"></span>
+            </div>
+            <RegistrationProviderButton provider={options.registration_provider} />
+        {/if}
         {#if options}
             <SsoButtons providers={options.providers} showDivider />
         {/if}

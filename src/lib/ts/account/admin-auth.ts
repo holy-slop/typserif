@@ -4,6 +4,7 @@ export type AuthSettings = {
     require_email_verification: boolean;
     auto_create_accounts: boolean;
     disabled_providers: string[];
+    registration_provider: string | null;
     max_failed_logins: number;
     lockout_minutes: number;
     session_days: number;
@@ -30,6 +31,7 @@ export type ProviderStatus = {
     kind: 'oidc' | 'github';
     enabled: boolean;
     callback_url: string | null;
+    registration_url: string | null;
 };
 
 export type AuthenticationOverview = {
