@@ -8,7 +8,8 @@
 |---|---|---|
 | Password sign-in | On | When off, members must use single sign-on or email codes. Administrators can always use their password, followed by their two-factor code when it is on. |
 | Sign-in with email codes | On | Lets people sign in with a one-time code sent by email. Needs email. |
-| Create accounts on first sign-in | Off | Makes a new account when someone signs in with a provider for the first time. |
+| Registration provider | None | Shows a button on the registration page that opens this provider's sign-up page, even when public registration is off. Only providers with a registration URL can be chosen. See [Registration through a provider](../self-hosting/sign-in.md#registration-through-a-provider). |
+| Create accounts on first sign-in | Off | Makes a new account when someone signs in with a provider for the first time. Always on while a registration provider is chosen. |
 | Require verified email | Off | People must confirm their email before they can sign in. Needs email. |
 | Single sign-on providers | On | Turn each provider on or off. Its redirect URL is listed for copying. |
 | Failed sign-ins before lockout | 5 | After this many wrong passwords, the account is locked for a while. `0` turns this off. |

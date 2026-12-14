@@ -70,6 +70,7 @@ See [Sign-in and single sign-on](sign-in.md).
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google. |
 | `GOOGLE_HOSTED_DOMAIN` | Only accept Google Workspace accounts from this domain. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign in with GitHub. |
+| `GOOGLE_REGISTRATION_URL`, `GITHUB_REGISTRATION_URL` | Sign-up page for that provider. See [Registration through a provider](sign-in.md#registration-through-a-provider). |
 | `OIDC_PROVIDERS` | Names of your own providers, separated by commas, such as `company,school`. |
 | `OIDC_<NAME>_ISSUER` | The provider's issuer address. |
 | `OIDC_<NAME>_CLIENT_ID`, `OIDC_<NAME>_CLIENT_SECRET` | The client made for Typserif. |
@@ -77,6 +78,9 @@ See [Sign-in and single sign-on](sign-in.md).
 | `OIDC_<NAME>_SCOPES` | Defaults to `openid email profile`. |
 | `OIDC_<NAME>_TRUST_EMAIL` | `true` treats emails from this provider as confirmed even if it does not say so. Only for providers you control. Such emails can create new accounts but are never matched to an existing account; people connect the provider from **Settings** instead. |
 | `OIDC_<NAME>_TOKEN_AUTH` | `post` if the provider expects the secret in the request body. |
+| `OIDC_<NAME>_REGISTRATION_URL` | Sign-up page for this provider. See [Registration through a provider](sign-in.md#registration-through-a-provider). |
+| `SSO_REGISTRATION_PROVIDER` | Name of a provider with a registration URL, such as `company`. Its sign-up button is shown even when public registration is off, and accounts are always created at first sign-in. **Site Settings** can change it. |
+| `SSO_AUTO_CREATE_ACCOUNTS` | `true` creates an account when someone signs in with a provider and no account uses their email. **Site Settings** can change it. |
 
 `<NAME>` is the provider name in capitals, with dashes turned into underscores: `my-sso` becomes `OIDC_MY_SSO_ISSUER`.
 

@@ -114,7 +114,7 @@ pub async fn resolve_account(
         return Ok(user.id);
     }
 
-    if !settings.auto_create_accounts {
+    if !settings.creates_accounts() {
         return Err("No account uses this email address. Ask an administrator to create one for you.".to_string());
     }
     create_account(state, provider, profile, email).await

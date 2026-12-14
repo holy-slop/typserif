@@ -168,7 +168,7 @@
     {/if}
 
     {#snippet footer()}
-        {#if options?.registration_enabled}
+        {#if options?.registration_enabled || options?.registration_provider}
             <span class="text-[var(--color-ink-muted)]">New to {$brandingStore.site_name}? </span>
             <a href="/register" class="font-bold text-[var(--color-accent)] hover:underline transition-colors">Create an account</a>
         {:else}

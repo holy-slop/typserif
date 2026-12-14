@@ -39,6 +39,11 @@
                 <p class="truncate font-mono text-xs text-[var(--color-ink-muted)]" title="Redirect URL to register with the provider">
                     {provider.callback_url ?? 'Set PUBLIC_URL to get the redirect URL'}
                 </p>
+                {#if provider.registration_url}
+                    <p class="truncate font-mono text-xs text-[var(--color-ink-muted)]" title="Registration URL">
+                        Sign-up: {provider.registration_url}
+                    </p>
+                {/if}
             </div>
             <ToggleSwitch label={`Enable ${provider.name}`} checked={isEnabled(provider.id)} onchange={(enabled) => setEnabled(provider.id, enabled)} />
         </div>

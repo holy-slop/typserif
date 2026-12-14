@@ -19,6 +19,7 @@ pub struct ProviderStatus {
     pub kind: &'static str,
     pub enabled: bool,
     pub callback_url: Option<String>,
+    pub registration_url: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -47,6 +48,7 @@ async fn overview(state: &AppState) -> AuthenticationOverview {
             kind: provider.kind.label(),
             enabled: settings.provider_enabled(&provider.id),
             callback_url: provider.callback_url(),
+            registration_url: provider.registration_url.clone(),
         })
         .collect();
 
@@ -62,12 +64,13 @@ async fn overview(state: &AppState) -> AuthenticationOverview {
 
 fn describe(settings: &AuthSettings) -> String {
     format!(
-        "password sign-in {}, email codes {}, verification {}, auto-create {}, disabled providers [{}], lockout after {} for {} min, sessions {} days",
+        "password sign-in {}, email codes {}, verification {}, auto-create {}, disabled providers [{}], registration provider {}, lockout after {} for {} min, sessions {} days",
         settings.password_login_enabled,
         settings.email_code_login_enabled,
         settings.require_email_verification,
         settings.auto_create_accounts,
         settings.disabled_providers.join(", "),
+        settings.registration_provider.as_deref().unwrap_or("none"),
         settings.max_failed_logins,
         settings.lockout_minutes,
         settings.session_days
