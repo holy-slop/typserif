@@ -18,7 +18,7 @@
 	import { confirmLeavingWithUnsavedEdits } from '#lib/ts/collab/sync-status';
 	import { DrawingSession } from '#lib/ts/drawing/session';
 	import { imageFileName, PNG_ENABLED_KEY, removeOldDriveCopies, saveDrawingImages } from '#lib/ts/drawing/image-copies';
-	import { DRAWING_INPUT_SUFFIX, typstString } from '#lib/ts/editor/image-library';
+	import { DRAWING_IMPORT, typstString } from '#lib/ts/editor/image-library';
 
 	const EXPORT_DELAY_MS = 4000;
 	const FIRST_SAVE_DELAY_MS = 1500;
@@ -198,7 +198,7 @@
 					{/if}
 					<div class="space-y-1 border-t border-[var(--color-line)] px-3 py-2 text-xs text-[var(--color-ink-muted)]">
 						<p>Use it in a Typst document or project:</p>
-						<code class="block break-all font-mono">#image(sys.inputs.at({typstString((drawingPath || title.trim()) + DRAWING_INPUT_SUFFIX)}))</code>
+						<code class="block break-all font-mono">{DRAWING_IMPORT}<br />#drawing({typstString(drawingPath || title.trim())})</code>
 						<p>In LaTeX: <code class="font-mono">{imageFileName(title, 'png')}</code></p>
 					</div>
 				</div>

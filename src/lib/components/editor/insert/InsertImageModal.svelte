@@ -10,7 +10,7 @@
     let { library, format, onInsert, onClose }: {
         library: ImageLibrary;
         format: ImageCodeFormat;
-        onInsert: (code: string) => void;
+        onInsert: (code: string, importLine?: string) => void;
         onClose: () => void;
     } = $props();
 
@@ -46,14 +46,14 @@
         tileElements[highlighted]?.scrollIntoView({ block: 'nearest' });
     });
 
-    async function runBusy(message: string, task: () => Promise<string>, build = format.build) {
+    async function runBusy(message: string, task: () => Promise<string>, build = format.build, importLine?: string) {
         if (busyMessage) return;
         busyMessage = message;
         errorMessage = '';
         try {
             const imageCode = build(await task(), width.trim());
             const captionText = caption.trim();
-            onInsert(captionText ? format.withCaption(imageCode, captionText) : imageCode);
+            onInsert(captionText ? format.withCaption(imageCode, captionText) : imageCode, importLine);
         } catch (err) {
             errorMessage = (err as Error).message;
         }
@@ -61,8 +61,9 @@
     }
 
     function choose(image: PickerImage) {
-        const build = image.drawingPath && format.buildDrawing ? format.buildDrawing : format.build;
-        runBusy(image.section === 'Your drive' ? 'Adding image...' : 'Inserting...', image.choose, build);
+        const byPath = !!image.drawingPath && !!format.buildDrawing;
+        const build = byPath && format.buildDrawing ? format.buildDrawing : format.build;
+        runBusy(image.section === 'Your drive' ? 'Adding image...' : 'Inserting...', image.choose, build, byPath ? format.drawingImport : undefined);
     }
 
     function usableWith(image: PickerImage) {

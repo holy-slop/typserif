@@ -28,20 +28,20 @@ Choose **Version history** in the drawing's menu. A version is saved when people
 
 ## Using a drawing in a document
 
-A Typst document or project finds a drawing by its place in the drive: its folders and its title, such as `School/Math` for the drawing **Math** in the folder **School**. Nothing extra appears in your drive; the picture is made from the latest version of the drawing each time the document compiles.
+A Typst document or project finds a drawing by its place in the drive: its folders and its title, such as `School/Math` for the drawing **Math** in the folder **School**. A leading slash is allowed too: `/School/Math` is the same drawing. Nothing extra appears in your drive; the picture is made from the latest version of the drawing each time the document compiles.
 
-The easiest way is **Insert → Image** in the editor, or `/image`: drawings are listed under **Drawings**. To start a new figure while writing, choose **Insert → New drawing** or `/new drawing`: the drawing opens in a new tab and its picture is already in your document. Or write it yourself. The drawing's picture is passed to Typst in `sys.inputs`, under its path followed by `.drawing`:
-
-```typst
-#image(sys.inputs.at("School/Math.drawing"), width: 80%)
-```
-
-The `@typserif/utils` package, which comes with Typserif, has a shorter way that takes the same arguments as `image`:
+The easiest way is **Insert → Image** in the editor, or `/image`: drawings are listed under **Drawings**. To start a new figure while writing, choose **Insert → New drawing** or `/new drawing`: the drawing opens in a new tab and its picture is already in your document. Both use `drawing` from the `@typserif/utils` package, which comes with Typserif, and add its import at the top of the file when it is missing. `drawing` takes the same arguments as `image`:
 
 ```typst
 #import "@typserif/utils:0.1.0": drawing
 
 #drawing("School/Math", width: 80%)
+```
+
+Without the package, the drawing's picture is in `sys.inputs`, under its path followed by `.drawing`:
+
+```typst
+#image(sys.inputs.at("School/Math.drawing"), width: 80%)
 ```
 
 Write the path as one piece of text in quotes, as above: Typserif reads it from your document to know which drawings to send, so a path put together from pieces, such as `"School/" + name`, is not found.

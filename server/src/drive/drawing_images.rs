@@ -308,11 +308,25 @@ pub fn input_key(path: &str) -> String {
     format!("{path}{INPUT_SUFFIX}")
 }
 
-fn is_referenced(source: &str, path: &str) -> bool {
+/// The ways a source may write a drawing's path: with or without a leading slash.
+const PATH_PREFIXES: [&str; 2] = ["", "/"];
+
+fn is_written(source: &str, path: &str) -> bool {
     let escaped = path.replace('\\', "\\\\").replace('"', "\\\"");
     [path, escaped.as_str()]
         .iter()
         .any(|written| source.contains(&format!("\"{written}\"")) || source.contains(&format!("\"{written}{INPUT_SUFFIX}\"")))
+}
+
+/// The forms of the path, such as `Folder/My drawing` and `/Folder/My drawing`, that a
+/// source names.
+fn written_forms(source: &str, path: &str) -> Vec<String> {
+    PATH_PREFIXES.iter().map(|prefix| format!("{prefix}{path}")).filter(|form| is_written(source, form)).collect()
+}
+
+#[cfg(test)]
+fn is_referenced(source: &str, path: &str) -> bool {
+    !written_forms(source, path).is_empty()
 }
 
 async fn owner_drawings(state: &AppState, owner_id: &str) -> Vec<OwnerDrawing> {
@@ -362,23 +376,33 @@ pub async fn drawing_paths(state: &AppState, owner_id: &str) -> Vec<String> {
 }
 
 pub fn referenced_paths(paths: &[String], sources: &[&str]) -> Vec<String> {
-    paths.iter().filter(|path| sources.iter().any(|source| is_referenced(source, path))).cloned().collect()
+    let mut forms: Vec<String> = paths.iter().flat_map(|path| sources.iter().flat_map(move |source| written_forms(source, path))).collect();
+    forms.sort();
+    forms.dedup();
+    forms
 }
 
 /// The SVG images of the owner's drawings that the sources name, keyed for `sys.inputs`
-/// by the drawing's path in the owner's drive, such as `Folder/My drawing.drawing`.
+/// by the drawing's path in the owner's drive as the sources write it, such as
+/// `Folder/My drawing.drawing` or `/Folder/My drawing.drawing`.
 pub async fn compile_inputs(state: &AppState, owner_id: &str, sources: &[&str], reader: Option<&str>) -> HashMap<String, Vec<u8>> {
     let mut inputs = HashMap::new();
     for drawing in owner_drawings(state, owner_id).await {
-        let key = input_key(&drawing.path);
-        if inputs.contains_key(&key) || !sources.iter().any(|source| is_referenced(source, &drawing.path)) {
-            continue;
-        }
-        if !can_open(state, &drawing.id, reader).await {
+        let mut keys: Vec<String> = sources
+            .iter()
+            .flat_map(|source| written_forms(source, &drawing.path))
+            .map(|form| input_key(&form))
+            .filter(|key| !inputs.contains_key(key))
+            .collect();
+        keys.sort();
+        keys.dedup();
+        if keys.is_empty() || !can_open(state, &drawing.id, reader).await {
             continue;
         }
         if let Some(bytes) = export_bytes(state, &drawing.id, ImageFormat::Svg).await {
-            inputs.insert(key, bytes);
+            for key in keys {
+                inputs.insert(key, bytes.clone());
+            }
         }
     }
     inputs
@@ -475,7 +499,7 @@ pub async fn drawing_reference(
 
 #[cfg(test)]
 mod tests {
-    use super::{folder_paths, image_name, is_referenced, ImageFormat};
+    use super::{folder_paths, image_name, is_referenced, written_forms, ImageFormat};
 
     #[test]
     fn folder_paths_follow_parents() {
@@ -499,6 +523,8 @@ mod tests {
         assert!(is_referenced(r#"#image(sys.inputs.at("Folder/My file.drawing"))"#, "Folder/My file"));
         assert!(!is_referenced(r#"#drawing("Folder/My file 2")"#, "Folder/My file"));
         assert!(!is_referenced("My file", "My file"));
+        assert!(is_referenced(r#"#drawing("/Folder/My file")"#, "Folder/My file"));
+        assert!(is_referenced(r#"#image(sys.inputs.at("/Folder/My file.drawing"))"#, "Folder/My file"));
         assert!(is_referenced(r#"#drawing("Say \"hi\"")"#, r#"Say "hi""#));
     }
 
@@ -509,5 +535,12 @@ mod tests {
         assert_eq!(image_name("a/b:c", ImageFormat::Svg), "a-b-c.svg");
         assert_eq!(image_name("a // b", ImageFormat::Svg), "a---b.svg");
         assert_eq!(image_name("   ", ImageFormat::Svg), "drawing.svg");
+    }
+
+    #[test]
+    fn each_written_form_gets_its_own_key() {
+        let source = r#"#drawing("Folder/My file") #drawing("/Folder/My file")"#;
+        assert_eq!(written_forms(source, "Folder/My file"), vec!["Folder/My file", "/Folder/My file"]);
+        assert_eq!(written_forms(r#"#drawing("/Folder/My file")"#, "Folder/My file"), vec!["/Folder/My file"]);
     }
 }

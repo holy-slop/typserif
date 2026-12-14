@@ -449,6 +449,7 @@ mod tests {
     fn with_drawing(text: &str) -> ProjectInput {
         let mut input = ProjectInput::single(text.to_string(), HashMap::new());
         input.inputs.insert("Folder/My file.drawing".to_string(), DRAWING.as_bytes().to_vec());
+        input.inputs.insert("/Folder/My file.drawing".to_string(), DRAWING.as_bytes().to_vec());
         input.packages.extend([("typserif/utils:0.1.0".to_string(), crate::packages::builtin::files(&crate::packages::imports::PackageImport::new("typserif", "utils", "0.1.0")).unwrap())]);
         input
     }
@@ -460,8 +461,15 @@ mod tests {
 
     #[test]
     fn the_utils_package_shows_drawings_by_path() {
-        let text = "#import \"@typserif/utils:0.1.0\": drawing\n#drawing(\"Folder/My file\", width: 2cm)\n#drawing(\"Folder/My file.drawing\")";
+        let text = "#import \"@typserif/utils:0.1.0\": drawing\n#drawing(\"Folder/My file\", width: 2cm)\n#drawing(\"Folder/My file.drawing\")\n#drawing(\"/Folder/My file\")";
         assert!(paged_document(with_drawing(text)).is_ok());
+    }
+
+    #[test]
+    fn the_utils_package_finds_the_other_slash_form() {
+        let mut input = with_drawing("#import \"@typserif/utils:0.1.0\": drawing\n#drawing(\"/Folder/My file\")");
+        input.inputs.remove("/Folder/My file.drawing");
+        assert!(paged_document(input).is_ok());
     }
 
     #[test]

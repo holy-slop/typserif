@@ -30,10 +30,13 @@ export interface ImageCodeFormat {
     defaultWidth: string;
     build: (path: string, width: string) => string;
     buildDrawing?: (drawingPath: string, width: string) => string;
+    /** The line that makes `buildDrawing`'s code work, added at the top of the file when missing. */
+    drawingImport?: string;
     withCaption: (code: string, caption: string) => string;
 }
 
 export const DRAWING_INPUT_SUFFIX = '.drawing';
+export const DRAWING_IMPORT = '#import "@typserif/utils:0.1.0": drawing';
 
 export function typstString(text: string) {
     return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -42,7 +45,8 @@ export function typstString(text: string) {
 export const typstImageFormat: ImageCodeFormat = {
     defaultWidth: '100%',
     build: (path, width) => `#image("${path}"${width ? `, width: ${width}` : ''})`,
-    buildDrawing: (drawingPath, width) => `#image(sys.inputs.at(${typstString(drawingPath + DRAWING_INPUT_SUFFIX)})${width ? `, width: ${width}` : ''})`,
+    buildDrawing: (drawingPath, width) => `#drawing(${typstString(drawingPath)}${width ? `, width: ${width}` : ''})`,
+    drawingImport: DRAWING_IMPORT,
     withCaption: typstFigure
 };
 
