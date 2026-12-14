@@ -55,11 +55,17 @@ function cleanTree(root: Element) {
 	}
 }
 
-export function safeSvg(markup: string): string {
-	if (!markup || typeof DOMParser === 'undefined') return '';
+/** Parses and cleans an SVG page once, returning the element so it can be inserted without parsing it again. */
+export function safeSvgElement(markup: string): SVGSVGElement | null {
+	if (!markup || typeof DOMParser === 'undefined') return null;
 	const parsed = new DOMParser().parseFromString(markup, 'image/svg+xml');
 	const root = parsed.documentElement;
-	if (root.localName !== 'svg' || root.namespaceURI !== SVG_NAMESPACE || parsed.getElementsByTagName('parsererror').length > 0) return '';
+	if (root.localName !== 'svg' || root.namespaceURI !== SVG_NAMESPACE || parsed.getElementsByTagName('parsererror').length > 0) return null;
 	cleanTree(root);
-	return new XMLSerializer().serializeToString(root);
+	return root as unknown as SVGSVGElement;
+}
+
+export function safeSvg(markup: string): string {
+	const root = safeSvgElement(markup);
+	return root ? new XMLSerializer().serializeToString(root) : '';
 }

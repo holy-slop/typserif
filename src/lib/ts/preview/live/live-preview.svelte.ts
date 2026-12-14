@@ -1,5 +1,6 @@
 import type { Caret, ClickSearch, ClickTarget, Diagnostic, DocumentStats, MarkPosition, MarkRequest, PagePoint, PreviewPages, SelectionBox, SpeakerNote } from '../typst-api';
 import { loadCachedPreview, saveCachedPreview } from '../cache';
+import { TYPING_QUIET_MS, msSinceTyping } from '../../editor/typing-activity';
 
 export type LiveTarget = { kind: 'document' | 'project'; id: string };
 
@@ -36,6 +37,24 @@ const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 30000;
 const REPLY_TIMEOUT_MS = 10000;
 const CACHE_SAVE_DELAY_MS = 2000;
+/** While the user types, the shown preview catches up at least this often. */
+const MAX_HOLD_MS = 1000;
+
+type Shown = {
+	svgs: string[];
+	errors: Diagnostic[];
+	stats: DocumentStats | null;
+	notes: (SpeakerNote | null)[];
+	caret: Caret | null;
+	selection: SelectionBox[];
+	entrypoint: string;
+	version: number;
+};
+
+export type LivePreviewOptions = {
+	/** Whether updates may wait for a pause in typing; off when the preview itself is being typed in. */
+	holdWhileTyping?: () => boolean;
+};
 
 function socketUrl(target: LiveTarget) {
 	const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -55,6 +74,9 @@ export class LivePreview {
 	connected = $state(false);
 
 	private hashes: string[] = [];
+	private received: Shown = { svgs: [], errors: [], stats: null, notes: [], caret: null, selection: [], entrypoint: '', version: 0 };
+	private stagedAt: number | null = null;
+	private commitTimer: ReturnType<typeof setTimeout> | undefined;
 	private held = new Map<string, string>();
 	private socket: WebSocket | null = null;
 	private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,7 +93,8 @@ export class LivePreview {
 
 	constructor(
 		private target: LiveTarget,
-		private cacheOwner: string | null = null
+		private cacheOwner: string | null = null,
+		private options: LivePreviewOptions = {}
 	) {
 		document.addEventListener('visibilitychange', this.saveWhenHidden);
 		this.loadCache();
@@ -81,6 +104,7 @@ export class LivePreview {
 	close() {
 		this.closed = true;
 		clearTimeout(this.retryTimer);
+		clearTimeout(this.commitTimer);
 		document.removeEventListener('visibilitychange', this.saveWhenHidden);
 		if (this.cacheTimer) this.saveCache();
 		this.socket?.close(1000);
@@ -89,7 +113,7 @@ export class LivePreview {
 	}
 
 	pages(): PreviewPages {
-		return { svgs: this.svgs, hashes: this.hashes };
+		return { svgs: this.received.svgs, hashes: this.hashes };
 	}
 
 	setViewport(pages: number[]) {
@@ -110,6 +134,7 @@ export class LivePreview {
 	}
 
 	async jump(path: string | undefined, offset: number): Promise<PagePoint[]> {
+		this.commit();
 		const reply = await this.request({ type: 'jump', path, offset });
 		return reply?.type === 'jump' ? reply.positions : [];
 	}
@@ -136,6 +161,7 @@ export class LivePreview {
 	}
 
 	async click({ page, x, y }: PagePoint, search?: ClickSearch): Promise<ClickTarget | null> {
+		this.commit();
 		const reply = await this.request({ type: 'click', page, x, y, search });
 		return reply?.type === 'click' ? reply.target : null;
 	}
@@ -203,7 +229,11 @@ export class LivePreview {
 		}
 		if (message.type === 'update') this.applyUpdate(message);
 		else if (message.type === 'more') this.applyMore(message);
-		else if (message.type === 'caret') this.showCaret(message);
+		else if (message.type === 'caret') {
+			this.received.caret = message.caret;
+			this.received.selection = message.selection;
+			this.showCaret(message);
+		}
 		else if (message.type === 'marks') this.markPositions = this.marks === '[]' ? [] : message.marks;
 		else this.answer(message.seq, message);
 	}
@@ -214,26 +244,67 @@ export class LivePreview {
 	}
 
 	private applyUpdate(message: UpdateMessage) {
-		this.version = message.version;
-		this.entrypoint = message.entrypoint;
-		if (message.stats) this.stats = message.stats;
-		if (message.notes) this.notes = message.notes;
-		this.errors = message.errors;
-		this.showCaret(message);
+		const received = this.received;
+		received.version = message.version;
+		received.entrypoint = message.entrypoint;
+		if (message.stats) received.stats = message.stats;
+		if (message.notes) received.notes = message.notes;
+		received.errors = message.errors;
+		received.caret = this.cursor ? message.caret : null;
+		received.selection = this.cursor ? message.selection : [];
 		if (message.hashes) {
 			this.receivedPages = true;
 			this.assemble(message.hashes, message.pages);
 		}
+		this.stage();
 	}
 
 	private applyMore(message: MoreMessage) {
-		if (message.version !== this.version) return;
+		if (message.version !== this.received.version) return;
 		this.assemble(this.hashes, message.pages);
+		this.stage();
+	}
+
+	/**
+	 * Updates arrive after every compile. Showing each one re-renders pages on the main
+	 * thread, which competes with typing, so while the user types the shown state waits
+	 * for a pause (or MAX_HOLD_MS) and then catches up in one go.
+	 */
+	private stage() {
+		this.stagedAt ??= performance.now();
+		this.planCommit();
+	}
+
+	private planCommit = () => {
+		clearTimeout(this.commitTimer);
+		this.commitTimer = undefined;
+		if (this.stagedAt === null) return;
+		const holding = this.svgs.length > 0 && (this.options.holdWhileTyping?.() ?? true);
+		const untilQuiet = holding ? TYPING_QUIET_MS - msSinceTyping() : 0;
+		const untilMax = MAX_HOLD_MS - (performance.now() - this.stagedAt);
+		const wait = Math.min(untilQuiet, untilMax);
+		if (wait <= 0) this.commit();
+		else this.commitTimer = setTimeout(this.planCommit, wait);
+	};
+
+	private commit() {
+		clearTimeout(this.commitTimer);
+		this.commitTimer = undefined;
+		if (this.stagedAt === null) return;
+		this.stagedAt = null;
+		const received = this.received;
+		this.version = received.version;
+		this.entrypoint = received.entrypoint;
+		if (this.stats !== received.stats) this.stats = received.stats;
+		if (this.notes !== received.notes) this.notes = received.notes;
+		if (this.errors !== received.errors) this.errors = received.errors;
+		if (this.svgs !== received.svgs) this.svgs = received.svgs;
+		this.showCaret(received);
 	}
 
 	private assemble(hashes: string[], incoming: Record<string, string>) {
 		for (const [hash, svg] of Object.entries(incoming)) this.held.set(hash, svg);
-		const previous = this.svgs;
+		const previous = this.received.svgs;
 		const svgs = hashes.map((hash, index) => this.held.get(hash) ?? previous[index] ?? '');
 		const kept = new Map<string, string>();
 		for (const hash of hashes) {
@@ -242,7 +313,7 @@ export class LivePreview {
 		}
 		this.held = kept;
 		this.hashes = hashes;
-		this.svgs = svgs;
+		this.received.svgs = svgs;
 		this.scheduleCacheSave();
 	}
 
@@ -252,6 +323,7 @@ export class LivePreview {
 		if (!cached || this.receivedPages || this.closed) return;
 		cached.hashes.forEach((hash, index) => this.held.set(hash, cached.svgs[index]));
 		this.hashes = cached.hashes;
+		this.received.svgs = cached.svgs;
 		this.svgs = cached.svgs;
 		this.send({ type: 'known', hashes: cached.hashes });
 	}
@@ -269,7 +341,8 @@ export class LivePreview {
 	private saveCache() {
 		clearTimeout(this.cacheTimer);
 		this.cacheTimer = undefined;
-		if (!this.cacheOwner || this.hashes.length === 0 || this.hashes.length !== this.svgs.length) return;
+		if (!this.cacheOwner || this.hashes.length === 0 || this.hashes.length !== this.received.svgs.length) return;
+		if (!this.hashes.every((hash) => this.held.has(hash))) return;
 		saveCachedPreview(this.cacheOwner, this.cacheKey(), this.pages());
 	}
 
