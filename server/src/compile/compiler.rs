@@ -108,6 +108,8 @@ pub struct ProjectInput {
     pub entrypoint: String,
     pub files: HashMap<String, Vec<u8>>,
     pub packages: HashMap<String, HashMap<String, Vec<u8>>>,
+    /// Values for `sys.inputs`, such as the images of the drawings a document uses.
+    pub inputs: HashMap<String, Vec<u8>>,
 }
 
 impl ProjectInput {
@@ -118,6 +120,7 @@ impl ProjectInput {
             entrypoint: "main.typ".to_string(),
             files: project_files,
             packages: HashMap::new(),
+            inputs: HashMap::new(),
         }
     }
 
@@ -128,11 +131,12 @@ impl ProjectInput {
             entrypoint: entrypoint.to_string(),
             files: project_files,
             packages: HashMap::new(),
+            inputs: HashMap::new(),
         }
     }
 
     fn into_world(self, enable_html: bool) -> MemoryWorld {
-        MemoryWorld::new_project(self.entrypoint, self.files, self.packages, enable_html)
+        MemoryWorld::new_project(self.entrypoint, self.files, self.packages, self.inputs, enable_html)
     }
 }
 
@@ -431,5 +435,39 @@ impl TypstCompiler {
                     .collect())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::{paged_document, ProjectInput};
+
+    const DRAWING: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="red"/></svg>"#;
+
+    fn with_drawing(text: &str) -> ProjectInput {
+        let mut input = ProjectInput::single(text.to_string(), HashMap::new());
+        input.inputs.insert("Folder/My file.drawing".to_string(), DRAWING.as_bytes().to_vec());
+        input.packages.extend([("typserif/utils:0.1.0".to_string(), crate::packages::builtin::files(&crate::packages::imports::PackageImport::new("typserif", "utils", "0.1.0")).unwrap())]);
+        input
+    }
+
+    #[test]
+    fn drawings_arrive_as_input_bytes() {
+        assert!(paged_document(with_drawing(r#"#image(sys.inputs.at("Folder/My file.drawing"), width: 2cm)"#)).is_ok());
+    }
+
+    #[test]
+    fn the_utils_package_shows_drawings_by_path() {
+        let text = "#import \"@typserif/utils:0.1.0\": drawing\n#drawing(\"Folder/My file\", width: 2cm)\n#drawing(\"Folder/My file.drawing\")";
+        assert!(paged_document(with_drawing(text)).is_ok());
+    }
+
+    #[test]
+    fn a_missing_drawing_names_its_path() {
+        let text = "#import \"@typserif/utils:0.1.0\": drawing\n#drawing(\"Folder/Other\")";
+        let errors = paged_document(with_drawing(text)).expect_err("the drawing is missing");
+        assert!(errors.iter().any(|(diagnostic, _)| diagnostic.message.contains("\"Folder/Other\"")));
     }
 }

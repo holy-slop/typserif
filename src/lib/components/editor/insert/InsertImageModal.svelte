@@ -46,12 +46,12 @@
         tileElements[highlighted]?.scrollIntoView({ block: 'nearest' });
     });
 
-    async function runBusy(message: string, task: () => Promise<string>) {
+    async function runBusy(message: string, task: () => Promise<string>, build = format.build) {
         if (busyMessage) return;
         busyMessage = message;
         errorMessage = '';
         try {
-            const imageCode = format.build(await task(), width.trim());
+            const imageCode = build(await task(), width.trim());
             const captionText = caption.trim();
             onInsert(captionText ? format.withCaption(imageCode, captionText) : imageCode);
         } catch (err) {
@@ -61,7 +61,12 @@
     }
 
     function choose(image: PickerImage) {
-        runBusy(image.section === 'Your drive' ? 'Adding image...' : 'Inserting...', image.choose);
+        const build = image.drawingPath && format.buildDrawing ? format.buildDrawing : format.build;
+        runBusy(image.section === 'Your drive' ? 'Adding image...' : 'Inserting...', image.choose, build);
+    }
+
+    function usableWith(image: PickerImage) {
+        return format.buildDrawing ? !image.drawingFile : !image.drawingPath;
     }
 
     function upload(file: File | undefined) {
@@ -103,7 +108,7 @@
 
     onMount(async () => {
         try {
-            images = await library.load();
+            images = (await library.load()).filter(usableWith);
         } catch (err) {
             errorMessage = (err as Error).message;
         }

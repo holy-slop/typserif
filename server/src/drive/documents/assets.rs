@@ -168,17 +168,44 @@ async fn with_data(state: &AppState, files: Vec<ReadableFile>) -> Vec<(File, Vec
         .collect()
 }
 
+/// What compiling a document reads besides its text: its files, and the `sys.inputs`
+/// values that hold the drawings it uses.
+pub struct CompileFiles {
+    pub files: HashMap<String, Vec<u8>>,
+    pub inputs: HashMap<String, Vec<u8>>,
+}
+
 pub async fn compile_files(
     state: &AppState,
     document: &Document,
     role: AccessRole,
     user_id: &Option<String>,
+    text: Option<&str>,
+) -> CompileFiles {
+    let source = match text {
+        Some(text) => text.to_string(),
+        None => crate::drive::documents::versions::current_text(state, &document.id).await.unwrap_or_default(),
+    };
+    let reader = crate::drive::drawing_images::reader_for(&document.owner_id, role, user_id);
+    let sources = [source.as_str()];
+    let (drawing_files, inputs) = if crate::compile::latex::is_latex(document) {
+        (crate::drive::drawing_images::latex_images(state, &document.owner_id, &sources, reader.as_deref()).await, HashMap::new())
+    } else {
+        (HashMap::new(), crate::drive::drawing_images::compile_inputs(state, &document.owner_id, &sources, reader.as_deref()).await)
+    };
+    let files = collect_files(state, document, role, user_id, drawing_files).await;
+    CompileFiles { files, inputs }
+}
+
+async fn collect_files(
+    state: &AppState,
+    document: &Document,
+    role: AccessRole,
+    user_id: &Option<String>,
+    drawings: HashMap<String, Vec<u8>>,
 ) -> HashMap<String, Vec<u8>> {
     let mut collected = HashMap::new();
     crate::fonts::add_library_fonts(state, &document.owner_id, &mut collected).await;
-    let source = crate::drive::documents::versions::current_text(state, &document.id).await.unwrap_or_default();
-    let reader = crate::drive::drawing_images::reader_for(&document.owner_id, role, user_id);
-    let drawings = crate::drive::drawing_images::compile_images(state, &document.owner_id, &[source.as_str()], reader.as_deref()).await;
     let Ok(files) = readable_files(state, document, role, user_id).await else {
         collected.extend(drawings);
         return collected;

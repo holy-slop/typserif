@@ -258,17 +258,74 @@ pub async fn serve_public_image(State(state): State<AppState>, Path(file): Path<
     image_response(format, bytes)
 }
 
+/// The ending of the `sys.inputs` key that holds a drawing's SVG image, as in
+/// `sys.inputs.at("Folder/My drawing.drawing")`.
+pub const INPUT_SUFFIX: &str = ".drawing";
+
 struct OwnerDrawing {
     id: String,
     title: String,
+    path: String,
     has_png: bool,
 }
 
+fn folder_paths(folders: Vec<(String, Option<String>, String)>) -> HashMap<String, String> {
+    let parents: HashMap<String, (Option<String>, String)> = folders.into_iter().map(|(id, parent, name)| (id, (parent, name))).collect();
+    let mut paths = HashMap::new();
+    for id in parents.keys() {
+        let mut names = Vec::new();
+        let mut current = Some(id.clone());
+        let mut complete = true;
+        while let Some(folder_id) = current {
+            let Some((parent, name)) = parents.get(&folder_id) else {
+                complete = false;
+                break;
+            };
+            if names.len() > parents.len() {
+                complete = false;
+                break;
+            }
+            names.push(name.trim().to_string());
+            current = parent.clone();
+        }
+        if complete {
+            names.reverse();
+            paths.insert(id.clone(), names.join("/"));
+        }
+    }
+    paths
+}
+
+fn drawing_path(folder: Option<&str>, title: &str) -> String {
+    match folder {
+        Some(folder) => format!("{folder}/{}", title.trim()),
+        None => title.trim().to_string(),
+    }
+}
+
+/// The `sys.inputs` key under which a drawing's SVG image is passed to Typst.
+pub fn input_key(path: &str) -> String {
+    format!("{path}{INPUT_SUFFIX}")
+}
+
+fn is_referenced(source: &str, path: &str) -> bool {
+    let escaped = path.replace('\\', "\\\\").replace('"', "\\\"");
+    [path, escaped.as_str()]
+        .iter()
+        .any(|written| source.contains(&format!("\"{written}\"")) || source.contains(&format!("\"{written}{INPUT_SUFFIX}\"")))
+}
+
 async fn owner_drawings(state: &AppState, owner_id: &str) -> Vec<OwnerDrawing> {
-    sqlx::query_as::<_, (String, String, i64)>(sql(
-        "SELECT d.id, d.title, CAST(CASE WHEN e.png IS NULL THEN 0 ELSE 1 END AS BIGINT) FROM documents d \
+    let folders = sqlx::query_as::<_, (String, Option<String>, String)>(sql("SELECT id, parent_id, name FROM folders WHERE owner_id = $1 AND deleted_at IS NULL"))
+        .bind(owner_id)
+        .fetch_all(&state.db)
+        .await
+        .unwrap_or_default();
+    let folders = folder_paths(folders);
+    sqlx::query_as::<_, (String, Option<String>, String, i64)>(sql(
+        "SELECT d.id, d.folder_id, d.title, CAST(CASE WHEN e.png IS NULL THEN 0 ELSE 1 END AS BIGINT) FROM documents d \
          LEFT JOIN drawing_exports e ON e.document_id = d.id \
-         WHERE d.owner_id = $1 AND d.deleted_at IS NULL AND d.language = $2 ORDER BY d.title",
+         WHERE d.owner_id = $1 AND d.deleted_at IS NULL AND d.language = $2 ORDER BY d.title, d.created_at",
     ))
     .bind(owner_id)
     .bind(DRAWING_LANGUAGE)
@@ -276,7 +333,13 @@ async fn owner_drawings(state: &AppState, owner_id: &str) -> Vec<OwnerDrawing> {
     .await
     .unwrap_or_default()
     .into_iter()
-    .map(|(id, title, has_png)| OwnerDrawing { id, title, has_png: has_png != 0 })
+    .filter_map(|(id, folder_id, title, has_png)| {
+        let folder = match folder_id {
+            Some(folder_id) => Some(folders.get(&folder_id)?.as_str()),
+            None => None,
+        };
+        Some(OwnerDrawing { path: drawing_path(folder, &title), id, title, has_png: has_png != 0 })
+    })
     .collect()
 }
 
@@ -292,7 +355,38 @@ pub fn reader_for(owner_id: &str, role: AccessRole, user_id: &Option<String>) ->
     if reads_everything { None } else { user_id.clone() }
 }
 
-pub async fn compile_images(state: &AppState, owner_id: &str, sources: &[&str], reader: Option<&str>) -> HashMap<String, Vec<u8>> {
+/// The paths of the owner's drawings, such as `Folder/My drawing`, used to notice when a
+/// source starts or stops using one.
+pub async fn drawing_paths(state: &AppState, owner_id: &str) -> Vec<String> {
+    owner_drawings(state, owner_id).await.into_iter().map(|drawing| drawing.path).collect()
+}
+
+pub fn referenced_paths(paths: &[String], sources: &[&str]) -> Vec<String> {
+    paths.iter().filter(|path| sources.iter().any(|source| is_referenced(source, path))).cloned().collect()
+}
+
+/// The SVG images of the owner's drawings that the sources name, keyed for `sys.inputs`
+/// by the drawing's path in the owner's drive, such as `Folder/My drawing.drawing`.
+pub async fn compile_inputs(state: &AppState, owner_id: &str, sources: &[&str], reader: Option<&str>) -> HashMap<String, Vec<u8>> {
+    let mut inputs = HashMap::new();
+    for drawing in owner_drawings(state, owner_id).await {
+        let key = input_key(&drawing.path);
+        if inputs.contains_key(&key) || !sources.iter().any(|source| is_referenced(source, &drawing.path)) {
+            continue;
+        }
+        if !can_open(state, &drawing.id, reader).await {
+            continue;
+        }
+        if let Some(bytes) = export_bytes(state, &drawing.id, ImageFormat::Svg).await {
+            inputs.insert(key, bytes);
+        }
+    }
+    inputs
+}
+
+/// LaTeX has no `sys.inputs`, so LaTeX sources still find drawings as files named after
+/// the drawing's title, such as `My-drawing.png`.
+pub async fn latex_images(state: &AppState, owner_id: &str, sources: &[&str], reader: Option<&str>) -> HashMap<String, Vec<u8>> {
     let mut images = HashMap::new();
     for drawing in owner_drawings(state, owner_id).await {
         let formats: &[ImageFormat] = if drawing.has_png { &[ImageFormat::Svg, ImageFormat::Png] } else { &[ImageFormat::Svg] };
@@ -322,6 +416,7 @@ pub struct ImagesQuery {
 pub struct DrawingImage {
     pub id: String,
     pub title: String,
+    pub path: String,
     pub svg_name: String,
     pub png_name: Option<String>,
 }
@@ -350,14 +445,62 @@ pub async fn list_images(
             png_name: drawing.has_png.then(|| image_name(&drawing.title, ImageFormat::Png)),
             id: drawing.id,
             title: drawing.title,
+            path: drawing.path,
         });
     }
     Ok(Json(images))
 }
 
+#[derive(Serialize)]
+pub struct DrawingReference {
+    path: String,
+}
+
+pub async fn drawing_reference(
+    State(state): State<AppState>,
+    SignedInUser(user_id): SignedInUser,
+    Path(document_id): Path<String>,
+) -> Result<Json<DrawingReference>, ApiError> {
+    let (document, _) = access::document_role(&state, &document_id, &Some(user_id)).await.ok_or_else(not_found)?;
+    if !is_drawing(&document) {
+        return Err(not_found());
+    }
+    owner_drawings(&state, &document.owner_id)
+        .await
+        .into_iter()
+        .find(|drawing| drawing.id == document.id)
+        .map(|drawing| Json(DrawingReference { path: drawing.path }))
+        .ok_or_else(not_found)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{image_name, ImageFormat};
+    use super::{folder_paths, image_name, is_referenced, ImageFormat};
+
+    #[test]
+    fn folder_paths_follow_parents() {
+        let folders = vec![
+            ("a".to_string(), None, "School".to_string()),
+            ("b".to_string(), Some("a".to_string()), " Math ".to_string()),
+            ("c".to_string(), Some("gone".to_string()), "Orphan".to_string()),
+            ("x".to_string(), Some("y".to_string()), "X".to_string()),
+            ("y".to_string(), Some("x".to_string()), "Y".to_string()),
+        ];
+        let paths = folder_paths(folders);
+        assert_eq!(paths.get("a").map(String::as_str), Some("School"));
+        assert_eq!(paths.get("b").map(String::as_str), Some("School/Math"));
+        assert!(!paths.contains_key("c"));
+        assert!(!paths.contains_key("x"));
+    }
+
+    #[test]
+    fn references_need_the_whole_quoted_path() {
+        assert!(is_referenced(r#"#drawing("Folder/My file")"#, "Folder/My file"));
+        assert!(is_referenced(r#"#image(sys.inputs.at("Folder/My file.drawing"))"#, "Folder/My file"));
+        assert!(!is_referenced(r#"#drawing("Folder/My file 2")"#, "Folder/My file"));
+        assert!(!is_referenced("My file", "My file"));
+        assert!(is_referenced(r#"#drawing("Say \"hi\"")"#, r#"Say "hi""#));
+    }
 
     #[test]
     fn names_match_the_web_app() {

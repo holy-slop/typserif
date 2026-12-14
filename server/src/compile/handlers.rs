@@ -174,13 +174,14 @@ pub(crate) async fn resolve_source(state: &AppState, payload: &CompileRequest, u
     if crate::compile::latex::is_drawing(&document) {
         return None;
     }
-    let files = crate::drive::documents::assets::compile_files(state, &document, role, user_id).await;
     let cache_target = Some(format!("document:{}", document.id));
     let package_account = crate::packages::imports::reader_account(&document.owner_id, role, user_id);
-    let (mut input, thumbnail_target) = match (role.can_edit(), payload.text.clone()) {
-        (true, Some(submitted_text)) => (latex::document_input(&document, submitted_text, files), Some(ThumbnailTarget::Document(document.id.clone()))),
-        _ => (latex::document_input(&document, current_text(state, &document.id).await, files), None),
+    let (text, thumbnail_target) = match (role.can_edit(), payload.text.clone()) {
+        (true, Some(submitted_text)) => (submitted_text, Some(ThumbnailTarget::Document(document.id.clone()))),
+        _ => (current_text(state, &document.id).await, None),
     };
+    let files = crate::drive::documents::assets::compile_files(state, &document, role, user_id, Some(&text)).await;
+    let mut input = latex::document_input(&document, text, files);
     crate::packages::imports::attach_imported(state, &mut input, &package_account).await;
     Some(CompileSource { input, thumbnail_target, cache_target })
 }

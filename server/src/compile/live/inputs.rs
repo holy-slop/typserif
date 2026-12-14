@@ -37,6 +37,7 @@ pub enum Prepared {
 struct Signature {
     packages: Vec<PackageImport>,
     referenced: Vec<String>,
+    drawings: Vec<String>,
 }
 
 pub struct LiveBase {
@@ -46,17 +47,22 @@ pub struct LiveBase {
     content: Content,
     can_edit: bool,
     account_names: Vec<String>,
+    drawing_paths: Vec<String>,
     signature: Signature,
     loaded_at: Instant,
     fonts_version: u64,
 }
 
-fn signature(texts: &Texts, account_names: &[String]) -> Signature {
+fn signature(texts: &Texts, account_names: &[String], drawing_paths: &[String]) -> Signature {
     let sources: Vec<&str> = texts.values().map(String::as_str).collect();
     let mut packages: Vec<PackageImport> = sources.iter().flat_map(|source| imported_packages(source)).collect();
     packages.sort();
     packages.dedup();
-    Signature { packages, referenced: referenced_names(account_names, &sources) }
+    Signature {
+        packages,
+        referenced: referenced_names(account_names, &sources),
+        drawings: crate::drive::drawing_images::referenced_paths(drawing_paths, &sources),
+    }
 }
 
 impl LiveBase {
@@ -85,7 +91,7 @@ impl LiveBase {
     }
 
     pub fn still_matches(&self, texts: &Texts) -> bool {
-        self.fonts_version == crate::fonts::cache::library_version() && signature(texts, &self.account_names) == self.signature
+        self.fonts_version == crate::fonts::cache::library_version() && signature(texts, &self.account_names, &self.drawing_paths) == self.signature
     }
 
     pub fn with_texts(&self, texts: Texts) -> Prepared {
@@ -111,7 +117,7 @@ fn content_of(input: ProjectInput) -> Content {
     if crate::compile::render::is_latex(&input) {
         Content::Latex(input)
     } else {
-        Content::Typst(PreparedFiles::new(input.files, input.packages))
+        Content::Typst(PreparedFiles::new(input.files, input.packages, input.inputs))
     }
 }
 
@@ -129,19 +135,21 @@ async fn load_document(state: &AppState, document_id: &str, viewer: &Viewer, dra
         Some(text) => text,
         None => current_text(state, &document.id).await,
     };
-    let files = crate::drive::documents::assets::compile_files(state, &document, role, &viewer.user_id).await;
+    let files = crate::drive::documents::assets::compile_files(state, &document, role, &viewer.user_id, Some(&text)).await;
     let package_account = reader_account(&document.owner_id, role, &viewer.user_id);
     let mut input = latex::document_input(&document, text.clone(), files);
     attach_imported(state, &mut input, &package_account).await;
     let entrypoint = input.entrypoint.clone();
     let texts = HashMap::from([(entrypoint.clone(), text)]);
+    let drawing_paths = if latex::is_latex(&document) { Vec::new() } else { crate::drive::drawing_images::drawing_paths(state, &document.owner_id).await };
     let base = LiveBase {
         thumbnail: thumbnail_for(role, drafted, ThumbnailTarget::Document(document.id.clone())),
         source: TextSource::Document { document_id: document.id.clone() },
         content: content_of(input),
         can_edit: role.can_edit(),
         account_names: Vec::new(),
-        signature: signature(&texts, &[]),
+        signature: signature(&texts, &[], &drawing_paths),
+        drawing_paths,
         loaded_at: Instant::now(),
         fonts_version: crate::fonts::cache::library_version(),
         entrypoint,
@@ -163,13 +171,15 @@ async fn load_project(state: &AppState, project_id: &str, viewer: &Viewer, draft
         ProjectReader::Collaborator(_) => Vec::new(),
     };
     let input = assemble_project(state, &project, texts.clone(), reader).await;
+    let drawing_paths = if latex::is_latex_path(&input.entrypoint) { Vec::new() } else { crate::drive::drawing_images::drawing_paths(state, &project.owner_id).await };
     let base = LiveBase {
         entrypoint: input.entrypoint.clone(),
         thumbnail: thumbnail_for(role, drafted, ThumbnailTarget::Project(project.id.clone())),
         source: TextSource::Project { project_id: project.id.clone(), text_files },
         content: content_of(input),
         can_edit: role.can_edit(),
-        signature: signature(&texts, &account_names),
+        signature: signature(&texts, &account_names, &drawing_paths),
+        drawing_paths,
         loaded_at: Instant::now(),
         fonts_version: crate::fonts::cache::library_version(),
         account_names,

@@ -28,23 +28,33 @@ Choose **Version history** in the drawing's menu. A version is saved when people
 
 ## Using a drawing in a document
 
-Every drawing can be used as a picture, named after the drawing: the drawing **Math** is `Math.svg`. Spaces and characters such as `/` become `-`. Nothing extra appears in your drive; the picture is made from the latest version of the drawing each time the document compiles.
+A Typst document or project finds a drawing by its place in the drive: its folders and its title, such as `School/Math` for the drawing **Math** in the folder **School**. Nothing extra appears in your drive; the picture is made from the latest version of the drawing each time the document compiles.
 
-The easiest way is **Insert → Image** in the editor, or `/image`: drawings are listed under **Drawings**. To start a new figure while writing, choose **Insert → New drawing** or `/new drawing`: the drawing opens in a new tab and its picture is already in your document. Or write it yourself:
+The easiest way is **Insert → Image** in the editor, or `/image`: drawings are listed under **Drawings**. To start a new figure while writing, choose **Insert → New drawing** or `/new drawing`: the drawing opens in a new tab and its picture is already in your document. Or write it yourself. The drawing's picture is passed to Typst in `sys.inputs`, under its path followed by `.drawing`:
 
 ```typst
-#image("Math.svg", width: 80%)
+#image(sys.inputs.at("School/Math.drawing"), width: 80%)
 ```
 
-LaTeX cannot use SVG pictures. Choose **Also keep a PNG version (for LaTeX)** in the drawing's menu, then:
+The `@typserif/utils` package, which comes with Typserif, has a shorter way that takes the same arguments as `image`:
+
+```typst
+#import "@typserif/utils:0.1.0": drawing
+
+#drawing("School/Math", width: 80%)
+```
+
+Write the path as one piece of text in quotes, as above: Typserif reads it from your document to know which drawings to send, so a path put together from pieces, such as `"School/" + name`, is not found.
+
+LaTeX cannot use `sys.inputs` or SVG pictures, so LaTeX documents use the drawing as a file named after its title: the drawing **Math** is `Math.png`, and spaces and characters such as `/` become `-`. Choose **Also keep a PNG version (for LaTeX)** in the drawing's menu, then:
 
 ```latex
 \includegraphics[width=0.8\linewidth]{Math.png}
 ```
 
-The drawing's menu shows the name to use. If you rename the drawing, change the name in documents that use it.
+The drawing's menu shows what to write. If you rename or move the drawing, change its path in documents that use it.
 
-Documents and projects can use the drawings of their owner: your drawings in your documents, a team's drawings in the team's documents. People who can edit a document only see drawings that are shared with them; people who read it see the drawings it uses. A file in a project with the same name takes the place of the drawing.
+Documents and projects can use the drawings of their owner: your drawings in your documents, a team's drawings in the team's documents. People who can edit a document only see drawings that are shared with them; people who read it see the drawings it uses.
 
 Pictures saved by earlier versions of Typserif as separate `.svg` and `.png` files in your drive are moved to the trash the next time you open the drawing.
 

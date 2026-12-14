@@ -11,6 +11,10 @@ export interface LibraryImage {
 export interface PickerImage {
     key: string;
     name: string;
+    /** Set on a drawing used by its path through `sys.inputs`, as Typst does. */
+    drawingPath?: string;
+    /** Set on a drawing's picture used as a named file, as LaTeX does. */
+    drawingFile?: boolean;
     section: string;
     sizeBytes: number | null;
     thumbnail: string;
@@ -25,12 +29,20 @@ export interface ImageLibrary {
 export interface ImageCodeFormat {
     defaultWidth: string;
     build: (path: string, width: string) => string;
+    buildDrawing?: (drawingPath: string, width: string) => string;
     withCaption: (code: string, caption: string) => string;
+}
+
+export const DRAWING_INPUT_SUFFIX = '.drawing';
+
+export function typstString(text: string) {
+    return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
 export const typstImageFormat: ImageCodeFormat = {
     defaultWidth: '100%',
     build: (path, width) => `#image("${path}"${width ? `, width: ${width}` : ''})`,
+    buildDrawing: (drawingPath, width) => `#image(sys.inputs.at(${typstString(drawingPath + DRAWING_INPUT_SUFFIX)})${width ? `, width: ${width}` : ''})`,
     withCaption: typstFigure
 };
 
@@ -60,24 +72,37 @@ async function fetchJson<T>(url: string, fallback: string): Promise<T> {
 interface DrawingImage {
     id: string;
     title: string;
+    path: string;
     svg_name: string;
     png_name: string | null;
 }
 
 async function drawingImages(query: string): Promise<PickerImage[]> {
     const drawings = await fetchJson<DrawingImage[]>(`/api/drawings/images?${query}`, 'Failed to load drawings.').catch(() => []);
-    return drawings.flatMap((drawing) =>
-        [drawing.svg_name, drawing.png_name]
+    return drawings.flatMap((drawing) => {
+        const thumbnail = `/api/drawings/${drawing.id}/image.svg`;
+        const byPath: PickerImage = {
+            key: drawing.id,
+            name: drawing.path,
+            drawingPath: drawing.path,
+            section: DRAWING_SECTION,
+            sizeBytes: null,
+            thumbnail,
+            choose: async () => drawing.path
+        };
+        const files: PickerImage[] = [drawing.svg_name, drawing.png_name]
             .filter((name): name is string => !!name)
             .map((name) => ({
                 key: `${drawing.id}:${name}`,
                 name,
+                drawingFile: true,
                 section: DRAWING_SECTION,
                 sizeBytes: null,
-                thumbnail: `/api/drawings/${drawing.id}/image.svg`,
+                thumbnail,
                 choose: async () => name
-            }))
-    );
+            }));
+        return [byPath, ...files];
+    });
 }
 
 export function documentImageLibrary(docId: string): ImageLibrary {
