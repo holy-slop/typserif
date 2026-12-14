@@ -258,7 +258,7 @@ pub async fn auth_options(State(state): State<AppState>) -> Json<AuthOptions> {
             id: provider.id.clone(),
             name: provider.name.clone(),
             kind: provider.kind.label(),
-            registration_url: provider.registration_url.clone()?,
+            registration_url: provider.registration_link()?,
         })
     });
 

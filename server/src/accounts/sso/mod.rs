@@ -45,6 +45,24 @@ impl ProviderConfig {
     pub fn callback_url(&self) -> Option<String> {
         crate::site_url::link(&format!("/api/auth/sso/{}/callback", self.id))
     }
+
+    /// The registration URL with its placeholders filled in, ready to link to.
+    pub fn registration_link(&self) -> Option<String> {
+        fill_registration_placeholders(self.registration_url.as_deref()?, &self.client_id, self.callback_url().as_deref())
+    }
+}
+
+const REDIRECT_URL_PLACEHOLDER: &str = "{redirect_url}";
+const CLIENT_ID_PLACEHOLDER: &str = "{client_id}";
+
+/// Replaces `{redirect_url}` and `{client_id}` with URL-encoded values. Returns None when
+/// the URL asks for the redirect URL but PUBLIC_URL is not set.
+fn fill_registration_placeholders(template: &str, client_id: &str, callback_url: Option<&str>) -> Option<String> {
+    let mut filled = template.replace(CLIENT_ID_PLACEHOLDER, &http::encode_component(client_id));
+    if filled.contains(REDIRECT_URL_PLACEHOLDER) {
+        filled = filled.replace(REDIRECT_URL_PLACEHOLDER, &http::encode_component(callback_url?));
+    }
+    Some(filled)
 }
 
 pub struct SsoRegistry {
@@ -244,7 +262,21 @@ impl SsoRegistry {
 
 #[cfg(test)]
 mod tests {
-    use super::is_web_address;
+    use super::{fill_registration_placeholders, is_web_address};
+
+    #[test]
+    fn fills_registration_placeholders() {
+        let template = "https://sso.example.com/registrations?client_id={client_id}&response_type=code&redirect_uri={redirect_url}";
+        assert_eq!(
+            fill_registration_placeholders(template, "typ serif", Some("https://typst.example.com/api/auth/sso/company/callback")).as_deref(),
+            Some("https://sso.example.com/registrations?client_id=typ%20serif&response_type=code&redirect_uri=https%3A%2F%2Ftypst.example.com%2Fapi%2Fauth%2Fsso%2Fcompany%2Fcallback")
+        );
+        assert_eq!(fill_registration_placeholders(template, "typserif", None), None);
+        assert_eq!(
+            fill_registration_placeholders("https://example.com/signup", "typserif", None).as_deref(),
+            Some("https://example.com/signup")
+        );
+    }
 
     #[test]
     fn accepts_only_web_addresses() {

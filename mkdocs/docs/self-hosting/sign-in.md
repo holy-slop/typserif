@@ -87,8 +87,15 @@ To set the starting value from the environment, add `SSO_AUTO_CREATE_ACCOUNTS=tr
 People can sign up at your provider instead of in Typserif. Give the provider the address of its sign-up page:
 
 ```bash
-OIDC_COMPANY_REGISTRATION_URL=https://login.example.com/realms/main/protocol/openid-connect/registrations?client_id=typserif&response_type=code&scope=openid&redirect_uri=https://typst.example.com/api/auth/sso/company/callback
+OIDC_COMPANY_REGISTRATION_URL=https://login.example.com/realms/main/protocol/openid-connect/registrations?client_id={client_id}&response_type=code&scope=openid&redirect_uri={redirect_url}
 ```
+
+Typserif fills in these placeholders before showing the link:
+
+- `{redirect_url}`: the provider's redirect URL, such as `https://typst.example.com/api/auth/sso/company/callback`.
+- `{client_id}`: the provider's client ID.
+
+Both are encoded for use in a URL. With the Keycloak address above, people come back to Typserif after they sign up.
 
 Google and GitHub use `GOOGLE_REGISTRATION_URL` and `GITHUB_REGISTRATION_URL`.
 
