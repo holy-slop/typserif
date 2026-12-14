@@ -5,14 +5,8 @@
     import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
     import SettingsCard from '#lib/components/settings/SettingsCard.svelte';
     import TrashCard from './TrashCard.svelte';
+    import { storageCategories, type StorageStats } from '#lib/ts/account/storage-categories';
 
-    type StorageStats = {
-        documents_size_bytes: number;
-        files_size_bytes: number;
-        projects_size_bytes: number;
-        total_size_bytes: number;
-        quota_bytes: number;
-    };
 
     let stats = $state<StorageStats | null>(null);
     let loadFailed = $state(false);
@@ -35,7 +29,7 @@
     });
 </script>
 
-<SettingsHeader title="Storage" description="How much space your documents, uploaded files and projects use, and what is in your trash." icon="mdi:harddisk" />
+<SettingsHeader title="Storage" description="How much space your documents, files, projects, fonts and trash use." icon="mdi:harddisk" />
 
 <SettingsCard padded>
     {#if loadFailed}
@@ -54,33 +48,21 @@
         </div>
 
         <div class="mt-5 flex h-2.5 w-full overflow-hidden rounded-sm bg-[var(--color-surface-sunken)]" role="img" aria-label="Storage breakdown">
-            <div class="h-full bg-[var(--color-accent)]" style="width: {share(stats.documents_size_bytes)}%"></div>
-            <div class="h-full bg-purple-500" style="width: {share(stats.files_size_bytes)}%"></div>
-            <div class="h-full bg-teal-500" style="width: {share(stats.projects_size_bytes)}%"></div>
+            {#each storageCategories as category (category.label)}
+                <div class="h-full {category.colorClass}" style="width: {share(category.bytes(stats))}%"></div>
+            {/each}
         </div>
 
-        <dl class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div class="flex items-center gap-3 rounded-md border border-[var(--color-line)] p-3">
-                <span class="h-3 w-3 flex-shrink-0 rounded-full bg-[var(--color-accent)]"></span>
-                <div class="min-w-0">
-                    <dt class="text-xs text-[var(--color-ink-muted)]">Documents</dt>
-                    <dd class="text-sm font-semibold text-[var(--color-ink)] tabular-nums">{formatBytes(stats.documents_size_bytes)}</dd>
+        <dl class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {#each storageCategories as category (category.label)}
+                <div class="flex items-center gap-3 rounded-md border border-[var(--color-line)] p-3">
+                    <span class="h-3 w-3 flex-shrink-0 rounded-full {category.colorClass}"></span>
+                    <div class="min-w-0">
+                        <dt class="text-xs text-[var(--color-ink-muted)]">{category.label}</dt>
+                        <dd class="text-sm font-semibold text-[var(--color-ink)] tabular-nums">{formatBytes(category.bytes(stats))}</dd>
+                    </div>
                 </div>
-            </div>
-            <div class="flex items-center gap-3 rounded-md border border-[var(--color-line)] p-3">
-                <span class="h-3 w-3 flex-shrink-0 rounded-full bg-purple-500"></span>
-                <div class="min-w-0">
-                    <dt class="text-xs text-[var(--color-ink-muted)]">Images, fonts and other files</dt>
-                    <dd class="text-sm font-semibold text-[var(--color-ink)] tabular-nums">{formatBytes(stats.files_size_bytes)}</dd>
-                </div>
-            </div>
-            <div class="flex items-center gap-3 rounded-md border border-[var(--color-line)] p-3">
-                <span class="h-3 w-3 flex-shrink-0 rounded-full bg-teal-500"></span>
-                <div class="min-w-0">
-                    <dt class="text-xs text-[var(--color-ink-muted)]">Projects</dt>
-                    <dd class="text-sm font-semibold text-[var(--color-ink)] tabular-nums">{formatBytes(stats.projects_size_bytes)}</dd>
-                </div>
-            </div>
+            {/each}
         </dl>
     {/if}
 </SettingsCard>

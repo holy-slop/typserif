@@ -8,13 +8,14 @@ The drive is the first thing you see after signing in. It holds everything you o
 
 - **Sidebar** on the left: **Home** (your own files), **New** (start from a [template](templates.md)), **Shared** (things other people shared with you), **Starred**, **Trash**, your [team spaces](teams.md), **Packages**, and a link to Typst Universe. At the bottom you can see how much storage you use and which version of Typserif is running. Collapse the sidebar with the button at the bottom.
 - **Search bar** in the top bar. See [Searching](#searching).
+- **Continue where you left off** at the top of **Home**: the last six documents, drawings and projects you opened, newest first, on any device. Items you can no longer open are left out.
 - **Header** under it: where you are, then on the same row the sort controls, **Upload**, and **New**. Sort by name, date or size, flip the order, and switch between a grid of cards and a compact list. **New** opens a small panel. Under **Create**, choose a document, a LaTeX document, a project, a [drawing](drawings.md), something [from a template](templates.md) or a folder. Under **Import**, bring in a file, a ZIP archive or a Git repository.
 
 Typserif remembers your view, sort order and sidebar choice in your browser.
 
 ## Searching
 
-Type in the search bar to filter what you are looking at by name. Add filters to narrow it down further. Type a filter such as `type:pdf` and press ++space++ or ++enter++ to turn it into a chip. Click the search bar to see every filter, and use the arrow keys and ++enter++ to pick one.
+Type in the search bar to filter what you are looking at by name. Add filters to narrow it down further. Type a filter such as `type:pdf` and press ++space++ or ++enter++ to turn it into a chip. Click the search bar to see your last eight searches and every filter, and use the arrow keys and ++enter++ to pick one. Recent searches are kept in your browser.
 
 | Filter | Values | What it finds |
 |---|---|---|
@@ -22,6 +23,7 @@ Type in the search bar to filter what you are looking at by name. Add filters to
 | `type:` | `document`, `typst`, `latex`, `project`, `folder`, `file`, `image`, `pdf`, `font`, `other` | Items of that kind. `other` is any uploaded file that is not an image, PDF or font. |
 | `ext:` | An extension such as `csv` | Uploaded files with that extension. `typ` and `tex` find Typst and LaTeX documents. |
 | `is:` | `starred`, `shared`, `owned`, `public` | Starred documents and projects, items shared with you, your own items, or documents and projects anyone with the link can open. |
+| `tag:` | One of your tags | Items you gave that tag. |
 | `role:` | `editor`, `suggester`, `viewer` | Items shared with you in that role. |
 | `modified:` | `today`, `week`, `month`, `year` | Items changed today, or in the last 7, 30 or 365 days. |
 | `on:` | A date such as `2026-01-31` | Items last changed on that day. |
@@ -100,6 +102,34 @@ Selecting works in your own drive and in team spaces where you can make changes.
 
 Click the star on any document or project to add it to **Starred** in the sidebar. Stars are personal: nobody else sees them.
 
+## Tags
+
+Tags are colored labels you put on documents, drawings, projects, folders and files to group them across folders, such as `thesis` or `to review`. Only you see your tags, also on items others shared with you.
+
+- Choose **Tags** in an item's menu, or the tag button on a file or a row in the list, then tick tags or type a new one and press ++enter++.
+- Click a tag's color dot to change its color, or the bin to delete the tag from every item.
+- Tags show under the name of each item. Search for `tag:` and a tag's name to see everything with that tag.
+
+## Opening the drive as a network drive (WebDAV)
+
+You can open your drive in Windows Explorer, macOS Finder, Linux file managers and many apps, and drag files in and out without the website.
+
+1. In **Settings → Security → App passwords**, create an app password and copy it. WebDAV programs cannot do two-factor sign-in or single sign-on, so they use this instead of your normal password.
+2. Connect to `https://your-server/dav/` with your email or username and the app password:
+    - **Windows**: in File Explorer, right-click **This PC**, choose **Map network drive**, and paste the address.
+    - **macOS**: in Finder, choose **Go → Connect to Server**.
+    - **Linux**: in Files, choose **Other Locations** and enter `davs://your-server/dav/`.
+    - **Phones**: apps such as Documents by Readdle (iOS) or Solid Explorer (Android) can add a WebDAV server.
+
+What you can do:
+
+- Folders, documents (`.typ` and `.tex` files) and uploaded files can be opened, saved, created, renamed, moved and deleted. A new `.typ` or `.tex` file becomes a document; anything else becomes an uploaded file. Deleted items go to the trash.
+- Saving a document while someone has it open in the browser updates it for them, as with the desktop app.
+- Drawings (`.excalidraw` files) and projects (as folders) are read-only. Edit them in the browser or the desktop app.
+- WebDAV shows your own drive. Items others shared with you are not included.
+
+Revoke an app password in the same place when you no longer use it.
+
 ## Trash
 
 Deleting a document, project, folder or file moves it to the **Trash** in the sidebar instead of removing it straight away. A deleted folder takes everything inside it along.
@@ -135,5 +165,11 @@ Choose **New → Import** to turn a Word (`.docx`), LaTeX (`.tex`), Markdown (`.
 To keep a `.tex` file as LaTeX instead of converting it, use **Upload**.
 
 Choose **New → From ZIP** to create a project from a `.zip` archive. See [Projects](projects.md#importing-a-project-from-a-zip-archive).
+
+Choose **New → Word, Google Docs or Notion** to import into a project instead, keeping the pictures:
+
+- **Word** (`.docx`): converted to Typst or LaTeX, your choice, with every picture in a `media` folder. For a Google Docs document, choose **File → Download → Microsoft Word** in Google Docs first.
+- **Notion**: in Notion, choose **Export**, **Markdown & CSV**, and import the `.zip`. Each page becomes a Typst file next to its pictures, and the top page is the main file.
+- **Overleaf**: download the project from Overleaf (**Menu → Download → Source**) and use **From ZIP**. The `.tex` file with `\documentclass` becomes the main file.
 
 Choose **New → From Git** to create a project from a folder in a Git repository and keep it in sync. See [Git sync](git.md).

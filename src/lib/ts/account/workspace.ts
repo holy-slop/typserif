@@ -29,6 +29,8 @@ export type TeamOverview = {
         documents_size_bytes: number;
         files_size_bytes: number;
         projects_size_bytes: number;
+        fonts_size_bytes?: number;
+        trash_size_bytes?: number;
         total_size_bytes: number;
     };
     quota_bytes: number;

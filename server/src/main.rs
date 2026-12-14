@@ -20,28 +20,18 @@ mod email;
 mod file_storage;
 mod fonts;
 mod git;
-mod hashing;
+mod http;
+mod integrations;
 mod metrics;
-mod models;
-mod origin_guard;
+mod notifications;
 mod packages;
 mod realtime;
-mod remote_hosts;
-mod request_context;
-mod request_trace;
-mod routes;
-mod sealed_secrets;
-mod security_headers;
-mod server_errors;
+mod security;
 mod sharing;
-mod site_url;
-mod static_files;
 mod teams;
 mod templates;
 mod themes;
 mod trash;
-mod upload_limits;
-mod user_content;
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -74,6 +64,11 @@ impl axum::extract::FromRef<AppState> for Key {
     }
 }
 
+#[allow(deprecated)]
+fn install_crypto_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 #[tokio::main]
 async fn main() {
     tracing_subscriber::registry()
@@ -85,7 +80,7 @@ async fn main() {
         .init();
 
     tracing::info!("Starting Typserif Server");
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    install_crypto_provider();
 
     let db = db::init_db().await;
     git::forget_ssh_sessions();
@@ -136,6 +131,8 @@ async fn main() {
     cluster::start(state.clone());
     file_storage::maintenance::spawn(state.clone());
     trash::purge::spawn(state.clone());
+    notifications::spawn_digests(state.clone());
+    integrations::backups::spawn_schedule(state.clone());
     sharing::live_sessions::spawn_rechecks(state.clone());
     metrics::start();
     api::usage_buffer::spawn(state.clone());
@@ -147,7 +144,7 @@ async fn main() {
         compile::tectonic::warm_up();
     }
 
-    let app = routes::build_router(state);
+    let app = http::routes::build_router(state);
 
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
     let (listener, addr) = bind_listener(&port).await;

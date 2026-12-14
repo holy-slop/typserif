@@ -7,6 +7,13 @@
 - Write Typst offline, with a live preview and the same kind of editor as the web app.
 - Write basic LaTeX in `.tex` files and projects too, with a LaTeX toolbar. The app previews LaTeX with a simpler converter. For packages, `\input` and bibliographies, download Tectonic in the app's **Settings → System**, and only open LaTeX files you trust. See [LaTeX documents](latex.md).
 - Add references by DOI, arXiv, PubMed, PMC or Semantic Scholar ID and sync Zotero into bibliography files, like the web editor's [citation tools](citations.md). Connect Zotero in the app's own **Settings → Citations**.
+- Manage your reference libraries from **References** in the sidebar, and cite from them in the **Library** tab of **Citations**.
+- Draw with Excalidraw, on your computer as `.excalidraw` files with an SVG copy for `#image`, or in the cloud live with people on the web.
+- Turn Word files, Google Docs downloaded as Word, and Notion exports into projects with their pictures.
+- Keep fonts for every document on your computer in **Fonts**, and download your account's and teams' fonts from Typserif.
+- Stay signed in to several accounts and switch between them from the account menu.
+- Keep a folder in sync with your whole account on every device, in **Settings → Account → Sync folder**.
+- Undo a cloud deletion right after it, like on the web.
 - Show the editor and preview side by side, the editor only, or the preview only.
 - Write on the page itself in preview only: select and format text, use `/` commands, and edit simple tables and images, like the web editor.
 - Find files with `Ctrl+P`, search a whole project with `Ctrl+Shift+F`, and see every shortcut with `F1`.
@@ -20,6 +27,14 @@
 - Share cloud items, star them, restore them from the trash, and search inside cloud documents.
 - Use templates and packages published on your server, and publish a cloud project as a package.
 - Keep the app in the tray and start it when you sign in, in **Settings → System**.
+- Write a quick note from anywhere with `Ctrl+Alt+N` (`Cmd+Option+N` on a Mac) or **Quick note** in the tray menu. Notes are saved in a **Quick notes** folder in your workspace and, when you are signed in, can be added to your cloud drive too. Turn the shortcut off in **Settings → System**.
+- Move between pages and zoom the preview with **Fit width**, **Fit page** or a set size from the zoom menu above it.
+- Use Vim or Emacs keys, and turn off the `/` command list, in **Settings → Editor**.
+- Paste an image into a Typst or LaTeX file: it is saved next to the file and inserted for you.
+- **Edit table** (in the insert menu or `/edit table`) opens the table at the cursor in a grid, as in the web editor.
+- Turn on **Word goals and focus mode**, **Format on save** and, when your server has a grammar checker, **Check grammar and style** in **Settings → Editor**.
+- When you are signed in: your snippets and your teams' snippets show in `/` and autocomplete, the bell in the top bar shows your notifications, and comments support `@` mentions, **Assign** and a **Mine** tab. In the cloud view you can tag items (**Tags** in an item's menu, `tag:` in search), and **Continue where you left off** shows what you opened last here or in the browser.
+- Keep working offline: downloaded cloud documents and projects are saved on your computer and sync when you are back online, merging changes made elsewhere.
 - Use the custom themes you made in Typserif, in **Settings → Appearance**.
 - Folder colors you choose in Typserif show in the app, and the other way around.
 

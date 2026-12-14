@@ -13,7 +13,9 @@
     let contentTypes = $derived([
         { label: 'Documents', icon: 'mdi:file-document-outline', count: team.overview.documents, bytes: usage.documents_size_bytes, barClass: 'bg-[var(--color-accent)]', iconClass: 'text-[var(--color-accent)]' },
         { label: 'Files', icon: 'mdi:paperclip', count: team.overview.files, bytes: usage.files_size_bytes, barClass: 'bg-purple-500', iconClass: 'text-purple-500' },
-        { label: 'Projects', icon: 'mdi:folder-outline', count: team.overview.projects, bytes: usage.projects_size_bytes, barClass: 'bg-teal-500', iconClass: 'text-teal-500' }
+        { label: 'Projects', icon: 'mdi:folder-outline', count: team.overview.projects, bytes: usage.projects_size_bytes, barClass: 'bg-teal-500', iconClass: 'text-teal-500' },
+        { label: 'Fonts', icon: 'mdi:format-font', count: null, bytes: usage.fonts_size_bytes ?? 0, barClass: 'bg-amber-500', iconClass: 'text-amber-500' },
+        { label: 'Trash', icon: 'mdi:trash-can-outline', count: null, bytes: usage.trash_size_bytes ?? 0, barClass: 'bg-slate-400', iconClass: 'text-slate-400' }
     ]);
 
     function share(bytes: number) {
@@ -45,7 +47,7 @@
             <li class="flex items-center gap-3 py-2.5 text-sm last:pb-0">
                 <Icon icon={type.icon} class="block flex-shrink-0 text-lg {type.iconClass}" />
                 <span class="flex-1 text-[var(--color-ink)]">{type.label}</span>
-                <span class="font-medium tabular-nums text-[var(--color-ink)]">{type.count}</span>
+                <span class="font-medium tabular-nums text-[var(--color-ink)]">{type.count ?? ''}</span>
                 <span class="w-20 text-right text-xs tabular-nums text-[var(--color-ink-muted)]">{formatBytes(type.bytes)}</span>
             </li>
         {/each}

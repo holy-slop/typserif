@@ -49,12 +49,14 @@ Authorization: Bearer <api-key>
   "documents_size_bytes": 120000,
   "files_size_bytes": 5400000,
   "projects_size_bytes": 830000,
-  "total_size_bytes": 6350000,
+  "fonts_size_bytes": 410000,
+  "trash_size_bytes": 25000,
+  "total_size_bytes": 6785000,
   "quota_bytes": 1073741824
 }
 ```
 
-A `quota_bytes` of `0` means no limit.
+Items in the trash are counted in `trash_size_bytes`, not in their own category. A `quota_bytes` of `0` means no limit.
 
 `GET /v1/usage` returns your own API usage, across all your keys:
 

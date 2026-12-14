@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { brandingStore } from '#lib/ts/themes/branding';
+	import { recordOpened } from '#lib/ts/drive/recent';
 	import { onMount, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 	import { confirmLeavingWithUnsavedEdits } from '#lib/ts/collab/sync-status';
@@ -9,6 +10,7 @@
 	import Toolbar from '#lib/components/Toolbar.svelte';
 	import OutlineSidebar from '#lib/components/editor/OutlineSidebar.svelte';
 	import DocFooter from '#lib/components/DocFooter.svelte';
+	import { focusModeStore } from '#lib/ts/editor/writing-goals';
 	import ErrorBanner from '#lib/components/ErrorBanner.svelte';
 	import { doc, text, provider, initYjs, cleanupYjs, presenceSources } from '#lib/ts/collab/yjs-setup';
 	import { createFollowController } from '#lib/ts/collab/follow';
@@ -212,6 +214,9 @@
 		loadLspPolicy();
 		const docId = page.params.id;
 		if (!docId) return;
+		recordOpened('document', docId);
+		const linkedComment = page.url.searchParams.get('comment');
+		if (linkedComment) openThread(linkedComment);
 
 		startReviewSession({
 			scope: 'document',
@@ -261,17 +266,21 @@
 	<meta property="og:title" content={`${documentTitle} - ${$brandingStore.site_name}`} />
 </svelte:head>
 
-<div class="flex flex-col h-screen relative">
-	<Toolbar title={documentTitle} docId={page.params.id ?? ''} {role} {language} />
+<div class="flex flex-col h-screen relative" class:focus-mode={$focusModeStore}>
+	<div data-focus-hidden class="contents">
+		<Toolbar title={documentTitle} docId={page.params.id ?? ''} {role} {language} />
+	</div>
 
 	<main class="flex-1 flex flex-col md:flex-row overflow-hidden relative" style="--editor-grow: {$splitRatioStore}; --preview-grow: {1 - $splitRatioStore}">
 
 		{#if $outlineVisibleStore && !isViewer && initialized}
-			<OutlineSidebar {text} filePath={outlinePath} onJump={jumpToOffset} />
+			<div data-focus-hidden class="contents">
+				<OutlineSidebar {text} filePath={outlinePath} onJump={jumpToOffset} />
+			</div>
 		{/if}
 
 		{#if !isViewer}
-		<div class={editorContainerClass}>
+		<div class={editorContainerClass} data-focus-editor>
 			{#if typingInPreview && typing.popup}
 				<SourcePopupHeader popup={typing.popup} onClose={() => typing.closePopup()} />
 			{/if}
@@ -284,11 +293,13 @@
 		{/if}
 
 		{#if !isViewer && showPreview && $layoutModeStore === 'split'}
-			<SplitDivider />
+			<div data-focus-hidden class="contents">
+				<SplitDivider />
+			</div>
 		{/if}
 
 		{#if showPreview}
-		<div class="{isViewer || $layoutModeStore === 'preview' ? 'w-full' : 'w-full md:w-0 md:flex-[var(--preview-grow)_1_0%]'} min-w-0 relative bg-[var(--color-surface)] min-h-[50%] md:min-h-0 flex flex-col">
+		<div class="{isViewer || $layoutModeStore === 'preview' ? 'w-full' : 'w-full md:w-0 md:flex-[var(--preview-grow)_1_0%]'} min-w-0 relative bg-[var(--color-surface)] min-h-[50%] md:min-h-0 flex flex-col" data-focus-hidden>
 			<Preview
 				{svgs}
 				{jumpTo}
@@ -310,11 +321,13 @@
 		{/if}
 
 		{#if $commentsSidebarOpen}
-			<CommentsPanel {canComment} canReview={role === 'owner' || role === 'editor'} isOwner={role === 'owner'} onClose={() => ($commentsSidebarOpen = false)} />
+			<div data-focus-hidden class="contents">
+				<CommentsPanel {canComment} canReview={role === 'owner' || role === 'editor'} isOwner={role === 'owner'} onClose={() => ($commentsSidebarOpen = false)} />
+			</div>
 		{/if}
 	</main>
 
-	<DocFooter />
+	<DocFooter goalKey={isViewer ? '' : `document:${page.params.id}`} />
 </div>
 
 {#if initialized && !isViewer}

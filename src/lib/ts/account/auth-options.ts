@@ -18,6 +18,7 @@ export type AuthOptions = {
     min_password_length: number;
     providers: SignInProvider[];
     registration_provider: RegistrationProvider | null;
+    directory_name: string | null;
 };
 
 const fallbackOptions: AuthOptions = {
@@ -29,7 +30,8 @@ const fallbackOptions: AuthOptions = {
     verification_required: false,
     min_password_length: 8,
     providers: [],
-    registration_provider: null
+    registration_provider: null,
+    directory_name: null
 };
 
 export async function fetchAuthOptions(): Promise<AuthOptions> {

@@ -1,13 +1,18 @@
 mod accounts;
+mod backups;
 mod api;
 mod appearance;
 mod citations;
 mod content;
 mod fonts;
 mod git;
+mod notifications;
+mod organize;
 mod project_versions;
 mod sharing;
 mod trash;
+mod webhooks;
+mod writing;
 
 pub struct Column {
     pub name: &'static str,
@@ -50,13 +55,20 @@ pub(super) const fn optional_reference(name: &'static str, parent: &'static str,
     Column { name, definition, copy: CopyRule::OptionalReference(parent) }
 }
 
-const TABLE_GROUPS: &[&[Table]] = &[accounts::TABLES, content::TABLES, project_versions::TABLES, sharing::TABLES, api::TABLES, citations::TABLES, appearance::TABLES, trash::TABLES, git::TABLES, fonts::TABLES];
+const TABLE_GROUPS: &[&[Table]] = &[accounts::TABLES, content::TABLES, project_versions::TABLES, sharing::TABLES, api::TABLES, citations::TABLES, appearance::TABLES, trash::TABLES, git::TABLES, fonts::TABLES, organize::TABLES, writing::TABLES, notifications::TABLES, webhooks::TABLES, backups::TABLES, backups::APP_PASSWORDS];
 
 pub fn tables() -> impl Iterator<Item = &'static Table> {
     TABLE_GROUPS.iter().flat_map(|group| group.iter())
 }
 
 pub const INDEXES: &[&str] = &[
+    "CREATE INDEX IF NOT EXISTS idx_app_passwords_user ON app_passwords (user_id)",
+    "CREATE INDEX IF NOT EXISTS idx_webhooks_account ON webhooks (account_id)",
+    "CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_webhook ON webhook_deliveries (webhook_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications (user_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_snippets_account ON snippets (account_id)",
+    "CREATE INDEX IF NOT EXISTS idx_item_tags_item ON item_tags (item_kind, item_id)",
+    "CREATE INDEX IF NOT EXISTS idx_recent_items_user_opened ON recent_items (user_id, opened_at)",
     "CREATE INDEX IF NOT EXISTS idx_font_families_account ON font_families (account_id)",
     "CREATE INDEX IF NOT EXISTS idx_reference_items_account ON reference_items (account_id)",
     "CREATE INDEX IF NOT EXISTS idx_reference_collections_account ON reference_collections (account_id)",

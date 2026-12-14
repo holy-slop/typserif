@@ -1,13 +1,14 @@
 import { cpSync, existsSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join, sep } from 'node:path';
 import type { Plugin } from 'vite';
 
 const FONT_FOLDERS = ['dist/prod/fonts', 'dist/fonts', 'dist/excalidraw-assets'];
 
 function excalidrawFonts(): string | null {
 	try {
-		const packageFolder = dirname(createRequire(import.meta.url).resolve('@excalidraw/excalidraw/package.json'));
+		const entry = createRequire(import.meta.url).resolve('@excalidraw/excalidraw');
+		const packageFolder = entry.slice(0, entry.lastIndexOf(`${sep}dist${sep}`));
 		return FONT_FOLDERS.map((folder) => join(packageFolder, folder)).find((folder) => existsSync(folder)) ?? null;
 	} catch {
 		return null;

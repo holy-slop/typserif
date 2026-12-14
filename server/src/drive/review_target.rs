@@ -73,14 +73,14 @@ pub struct ReviewAccess {
 }
 
 fn internal_error(error: sqlx::Error) -> ApiError {
-    crate::server_errors::hidden(error)
+    crate::http::server_errors::hidden(error)
 }
 
 fn file_not_found() -> ApiError {
     (StatusCode::NOT_FOUND, "File not found".to_string())
 }
 
-async fn project_of_file(state: &AppState, file_id: &str) -> Result<String, ApiError> {
+pub async fn project_of_file(state: &AppState, file_id: &str) -> Result<String, ApiError> {
     sqlx::query_as::<_, (String,)>(sql("SELECT project_id FROM project_files WHERE id = $1"))
         .bind(file_id)
         .fetch_optional(&state.db)

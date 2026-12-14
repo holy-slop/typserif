@@ -27,7 +27,7 @@ impl AccountPolicy {
             return Ok(());
         }
         let domain = email.rsplit_once('@').map(|(_, domain)| domain.trim().to_lowercase()).unwrap_or_default();
-        if self.allowed_email_domains.iter().any(|allowed| *allowed == domain) {
+        if self.allowed_email_domains.contains(&domain) {
             Ok(())
         } else {
             Err((
@@ -97,7 +97,7 @@ pub async fn update_policy(
     ];
     save_settings(&state, &entries)
         .await
-        .map_err(crate::server_errors::hidden)?;
+        .map_err(crate::http::server_errors::hidden)?;
 
     crate::admin::audit::record(&state, &admin_id, &client, "settings.accounts", "", &format!("registration {}, email domains [{}]", payload.registration_enabled, domains.join(", "))).await;
 

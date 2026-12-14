@@ -105,7 +105,7 @@ async fn get(path: String, api_key: String) -> Result<Page, ApiError> {
         Ok(Page { body, total })
     })
     .await
-    .map_err(crate::server_errors::hidden)?
+    .map_err(crate::http::server_errors::hidden)?
 }
 
 pub async fn key_info(api_key: &str) -> Result<KeyInfo, ApiError> {
@@ -168,7 +168,7 @@ pub async fn collections(library_id: &str, api_key: &str) -> Result<Vec<Collecti
             Some(Collection { key, name, parent_key })
         })
         .collect();
-    collections.sort_by(|first, second| first.name.to_lowercase().cmp(&second.name.to_lowercase()));
+    collections.sort_by_key(|collection| collection.name.to_lowercase());
     Ok(collections)
 }
 

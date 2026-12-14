@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { exportTypst, type ExportFormat } from '#lib/ts/preview/typst-api';
+	import { isMuted, setMuted } from '#lib/ts/account/notifications';
+	import NotificationsBell from '#lib/components/notifications/NotificationsBell.svelte';
 	import { downloadBlob, exportWithPandoc, printPdf } from '#lib/ts/preview/file-exports';
 	import { applyPageSettings, readPageSettings } from '#lib/ts/editor/page-settings';
 	import { text } from '#lib/ts/collab/yjs-setup';
@@ -34,7 +36,9 @@
 	import InsertDialogs from './editor/insert/InsertDialogs.svelte';
 	import { insertDialogStore, insertOptions } from '#lib/ts/editor/insert-dialog';
 	import { openFind, openReplace } from '#lib/ts/editor/insert';
-	import { formatDocument } from '#lib/ts/editor/format';
+	import { formatBeforeSave, formatDocument } from '#lib/ts/editor/format';
+	import { editorSettingsStore } from '#lib/ts/editor/settings';
+	import { focusModeStore } from '#lib/ts/editor/writing-goals';
 	import PromptModal from './PromptModal.svelte';
 	import ConfirmModal from './ConfirmModal.svelte';
 	import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
@@ -115,6 +119,7 @@
 	async function handleSaveVersion() {
 		if (!docId) return;
 		saveStatus = 'saving';
+		await formatBeforeSave($editorViewStore);
 		try {
 			const result = await saveVersion(docId);
 			saveStatus = result.created ? 'saved' : 'unchanged';
@@ -250,6 +255,25 @@
 		activeMenu = null;
 		if ($editorViewStore) redoEdit($editorViewStore);
 	}
+
+	let muted = $state(false);
+
+	$effect(() => {
+		const itemId = docId;
+		if (itemId) isMuted('document', itemId).then((value) => (muted = value));
+	});
+
+	async function toggleMuted() {
+		activeMenu = null;
+		const itemId = docId;
+		if (!itemId) return;
+		try {
+			await setMuted('document', itemId, !muted);
+			muted = !muted;
+		} catch (error) {
+			alert((error as Error).message);
+		}
+	}
 </script>
 
 <svelte:window onclick={handleWindowClick} />
@@ -298,6 +322,7 @@
 								{#if !readOnly}
 								<div class="h-px bg-[var(--theme-border)] my-1"></div>
 								<button onclick={() => { activeMenu = null; handleSaveVersion(); }} disabled={saveStatus === 'saving'} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between">Save Version <span class="text-xs opacity-60">{shortcutText(currentKeybind('saveVersion'))}</span></button>
+								<button onclick={toggleMuted} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between gap-4 whitespace-nowrap">Mute notifications<Icon icon="mdi:check" class="text-sm {muted ? '' : 'invisible'}" /></button>
 								<div class="h-px bg-[var(--theme-border)] my-1"></div>
 								{#if isOwner}
 								<button onclick={() => { activeMenu = null; openRename(); }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)]">Rename</button>
@@ -390,6 +415,9 @@
 							<div class="absolute left-0 top-full mt-1 min-w-48 w-max bg-[var(--theme-bg)] rounded-xl shadow-xl border border-[var(--theme-border)] py-1 z-[100]">
 								{#if role !== 'viewer'}
 									<button onclick={() => { activeMenu = null; $outlineVisibleStore = !$outlineVisibleStore; }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between whitespace-nowrap gap-4">Outline<Icon icon="mdi:check" class="text-sm {$outlineVisibleStore ? '' : 'invisible'}" /></button>
+									{#if $editorSettingsStore.writingGoals}
+										<button onclick={() => { activeMenu = null; focusModeStore.update((focused) => !focused); }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between whitespace-nowrap gap-4">Focus mode <span class="text-xs opacity-60">{shortcutText(currentKeybind('focusMode'))}</span></button>
+									{/if}
 								{/if}
 								{#if !readOnly}
 									<button onclick={() => { activeMenu = null; goto(`/doc/${docId}/history`); }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between">
@@ -413,6 +441,7 @@
 		<div class="flex items-center gap-1.5">
 			<CollaboratorAvatars />
 			<div class="mx-1 w-px h-5 bg-[var(--color-line)]"></div>
+			<NotificationsBell />
 			<HeaderTypstLinks />
 			<div class="mx-1 w-px h-5 bg-[var(--color-line)]"></div>
 			{#if !readOnly}
@@ -431,7 +460,7 @@
 			{#if canComment}
 				<PreviewModeMenu />
 			{/if}
-			<HeaderExportMenu isLatex={isLatex} sourceLabel={`${sourceFileExtension.toUpperCase()} source`} onexport={handleExport} onprint={handlePrint} />
+			<HeaderExportMenu itemKey={docId ? `document:${docId}` : ''} isLatex={isLatex} sourceLabel={`${sourceFileExtension.toUpperCase()} source`} onexport={handleExport} onprint={handlePrint} />
 		</div>
 	</div>
 

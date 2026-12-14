@@ -18,7 +18,8 @@ export type KeybindActionId =
     | 'findReferences'
     | 'searchEverywhere'
     | 'findInFiles'
-    | 'replaceInFiles';
+    | 'replaceInFiles'
+    | 'focusMode';
 
 export type KeybindGroup = 'editor' | 'language' | 'project';
 
@@ -46,6 +47,7 @@ export const keybindActions: KeybindAction[] = [
     { id: 'addComment', label: 'Comment on selection', defaultKey: 'Mod-Alt-m', group: 'editor' },
     { id: 'saveVersion', label: 'Save version', defaultKey: 'Mod-s', group: 'editor' },
     { id: 'formatDocument', label: 'Format document', defaultKey: 'Shift-Alt-f', group: 'editor' },
+    { id: 'focusMode', label: 'Focus mode', defaultKey: 'Mod-Shift-Enter', group: 'editor' },
     { id: 'undo', label: 'Undo', defaultKey: 'Mod-z', group: 'editor' },
     { id: 'redo', label: 'Redo', defaultKey: isMac ? 'Mod-Shift-z' : 'Mod-y', group: 'editor' },
     { id: 'renameSymbol', label: 'Rename symbol', defaultKey: 'F2', group: 'language' },

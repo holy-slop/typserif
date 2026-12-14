@@ -29,6 +29,13 @@
     import DriveEmptyState from '#lib/components/drive/DriveEmptyState.svelte';
     import StarredView from '#lib/components/drive/stars/StarredView.svelte';
     import { fetchStarred, starredStore } from '#lib/ts/drive/stars';
+    import { loadTags, tagPickerStore, tagsByItem } from '#lib/ts/drive/tags';
+    import TagPickerModal from '#lib/components/drive/tags/TagPickerModal.svelte';
+    import RecentItems from '#lib/components/drive/RecentItems.svelte';
+    import { refreshRecent } from '#lib/ts/drive/recent';
+    import NewDrawingModal from '#lib/components/drive/NewDrawingModal.svelte';
+    import DocumentImportModal from '#lib/components/drive/DocumentImportModal.svelte';
+    import { templateParameter, type TemplateChoice } from '#lib/ts/drawing/templates';
     import { saveFolderColor } from '#lib/ts/drive/folder-colors';
     import { activeTeamStore, refreshTeams } from '#lib/ts/account/workspace';
     import { teamIcon } from '#lib/ts/account/team-icons';
@@ -42,7 +49,8 @@
     import GitImportModal from '#lib/components/git/GitImportModal.svelte';
     import ZipImportModal from '#lib/components/drive/ZipImportModal.svelte';
     import { DriveSelection, entryKey, selectionKey } from '#lib/ts/drive/selection.svelte';
-    import { itemEndpoint, moveEntries } from '#lib/ts/drive/bulk';
+    import { isMovable, itemEndpoint, moveEntries } from '#lib/ts/drive/bulk';
+    import { announceDeleted, announceMoved, announceRenamed, canUndoDelete, movedItems } from '#lib/ts/drive/undo';
     import { importWithPandoc, uploadToDrive } from '#lib/ts/drive/uploads';
     import { deletionNotice, trashRetentionStore } from '#lib/ts/drive/trash';
     import { duplicateItem, type DuplicateKind } from '#lib/ts/drive/duplicates';
@@ -68,6 +76,7 @@
     let dragOverBreadcrumbIndex = $state<number | null>(null);
     let fileInput = $state<HTMLInputElement | null>(null);
     let importFileInput = $state<HTMLInputElement | null>(null);
+    let showDocumentImport = $state(false);
     let isImporting = $state(false);
     
     let showDeleteModal = $state(false);
@@ -75,13 +84,14 @@
 
     function openDelete(id: string, type: 'document'|'folder'|'file'|'project', name: string) {
         deleteTarget = { id, type, name };
-        showDeleteModal = true;
         activeMenu = null;
+        if (canUndoDelete($trashRetentionStore)) confirmDelete();
+        else showDeleteModal = true;
     }
 
     async function confirmDelete() {
         if (!deleteTarget) return;
-        const { id, type } = deleteTarget;
+        const { id, type, name } = deleteTarget;
         
         const res = await fetch(itemEndpoint(type, id), { method: 'DELETE' });
         if (res.ok) {
@@ -89,6 +99,8 @@
             if (type === 'folder') folders = folders.filter(f => f.id !== id);
             if (type === 'file') files = files.filter(f => f.id !== id);
             if (type === 'project') projects = projects.filter(p => p.id !== id);
+            refreshRecent();
+            if (canUndoDelete($trashRetentionStore)) announceDeleted([{ category: type, id }], `'${name}'`, loadDocs);
         }
         showDeleteModal = false;
         deleteTarget = null;
@@ -142,6 +154,7 @@
             }
         } finally {
             loading = false;
+            refreshRecent();
         }
     }
 
@@ -235,7 +248,7 @@
         }
     }
 
-    async function createDrawing(title: string) {
+    async function createDrawing(title: string, template: TemplateChoice | null = null) {
         if (!title.trim()) return;
         const res = await fetch('/api/docs', {
             method: 'POST',
@@ -248,7 +261,7 @@
         }
         const drawing = await res.json();
         showCreateDrawingModal = false;
-        goto(`/drawing/${drawing.id}`);
+        goto(template ? `/drawing/${drawing.id}?template=${encodeURIComponent(templateParameter(template))}` : `/drawing/${drawing.id}`);
     }
 
     function openCreateProjectModal() {
@@ -288,6 +301,7 @@
     }
 
     onMount(() => {
+        loadTags();
         loadLatexPolicy();
         loadZipImportPolicy();
         if (!$userStore) {
@@ -346,6 +360,8 @@
 
     async function handleRename(newTitle: string) {
         if (!newTitle.trim() || !renameId) return;
+        const renamed = { category: renameType, id: renameId };
+        const previousName = renameTitle;
 
         const res = await fetch(itemEndpoint(renameType, renameId), {
             method: 'PATCH',
@@ -356,6 +372,7 @@
         if (res.ok) {
             showRenameModal = false;
             loadDocs();
+            if (previousName && previousName !== newTitle.trim()) announceRenamed(renamed, previousName, newTitle.trim(), loadDocs);
         }
     }
 
@@ -381,7 +398,7 @@
     });
 
     function visibleItems(items: any[], category: DriveCategory) {
-        return sortItems(items.filter((item) => matchesItem(search, item, category, $starredStore)), filters);
+        return sortItems(items.filter((item) => matchesItem(search, item, category, $starredStore, $tagsByItem)), filters);
     }
 
     function sortedEntries(groups: [any[], DriveCategory][]): DriveEntry[] {
@@ -541,10 +558,12 @@
             const { type, id } = data;
 
             if (selection.count > 1 && selection.has(`${type}:${id}`)) {
+                const moved = movedItems(selectedEntries.filter(isMovable), currentFolderId);
                 const failed = await moveEntries(selectedEntries, targetFolderId);
                 selection.clear();
                 loadDocs();
                 if (failed > 0) alert(`${failed} ${failed === 1 ? 'item' : 'items'} could not be moved.`);
+                else announceMoved(moved, loadDocs);
                 return;
             }
             
@@ -567,6 +586,7 @@
             
             if (res.ok) {
                 loadDocs();
+                announceMoved([{ category: type, id, fromFolderId: currentFolderId }], loadDocs);
             }
         } catch (err) {
             console.error('Failed to move item', err);
@@ -617,6 +637,7 @@
                 onImport={() => importFileInput?.click()}
                 onImportGit={() => (showGitImport = true)}
                 onImportZip={() => (showZipImport = true)}
+                onImportDocument={() => (showDocumentImport = true)}
                 controls={contentSearchText === null ? driveControls : undefined}
             />
 
@@ -625,6 +646,10 @@
             {/snippet}
 
             <IncomingTransfers onAccepted={() => (inSharedDrive ? loadSharedDocs() : loadDocs())} />
+
+            {#if currentFolderId === null && !inStarred && !inSharedDrive && !browsingSharedFolder && !search.text && search.tokens.length === 0}
+                <RecentItems />
+            {/if}
 
             {#if contentSearchText !== null}
                 <ContentSearchResults {search} text={contentSearchText} />
@@ -767,6 +792,14 @@
     />
 {/if}
 
+{#if showDocumentImport}
+    <DocumentImportModal folderId={currentFolderId} onClose={() => (showDocumentImport = false)} />
+{/if}
+
+{#if $tagPickerStore}
+    <TagPickerModal target={$tagPickerStore} />
+{/if}
+
 {#if showInfoModal && selectedInfo}
     <InfoModal {selectedInfo} onClose={() => showInfoModal = false} />
 {/if}
@@ -798,15 +831,7 @@
 {/if}
 
 {#if showCreateDrawingModal}
-    <PromptModal
-        title="Create drawing"
-        label="Drawing title"
-        icon="mdi:draw"
-        value="Untitled Drawing"
-        confirmLabel="Create"
-        onsubmit={createDrawing}
-        onclose={() => (showCreateDrawingModal = false)}
-    />
+    <NewDrawingModal onCreate={createDrawing} onClose={() => (showCreateDrawingModal = false)} />
 {/if}
 
 {#if showCreateProjectModal}

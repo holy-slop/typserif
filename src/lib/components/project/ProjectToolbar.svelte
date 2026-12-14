@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { downloadProject } from '#lib/ts/drive/downloads';
+	import { isMuted, setMuted } from '#lib/ts/account/notifications';
+	import NotificationsBell from '#lib/components/notifications/NotificationsBell.svelte';
 	import { saveProjectVersion } from '#lib/ts/review/project-versions';
 	import { SAVE_STATUS_VISIBLE_MS, saveStatusIcons, saveStatusLabels, type SaveStatus } from '#lib/ts/review/save-status';
 	import { duplicateItem, duplicatePath } from '#lib/ts/drive/duplicates';
@@ -9,7 +11,9 @@
 	import { redoEdit, undoEdit } from '#lib/ts/editor/undo';
 	import { editorViewStore, commentsSidebarOpen, outlineVisibleStore } from '../../ts/store';
 	import { suggestingModeStore } from '#lib/ts/review/suggestions';
-	import { formatDocument } from '#lib/ts/editor/format';
+	import { formatBeforeSave, formatDocument } from '#lib/ts/editor/format';
+	import { editorSettingsStore } from '#lib/ts/editor/settings';
+	import { focusModeStore } from '#lib/ts/editor/writing-goals';
 	import { currentKeybind, keybindsStore } from '#lib/ts/editor/keybinds/keybinds-store';
 	import { shortcutText } from '#lib/ts/editor/keybinds/key-format';
 	import { registerShortcut } from '#lib/ts/editor/keybinds/shortcut-manager';
@@ -199,6 +203,7 @@
 	async function handleSaveVersion() {
 		if (!canEdit || saveStatus === 'saving') return;
 		saveStatus = 'saving';
+		await formatBeforeSave($editorViewStore);
 		try {
 			const result = await saveProjectVersion(projectId);
 			saveStatus = result.created ? 'saved' : 'unchanged';
@@ -223,6 +228,25 @@
 
 	function handleUndo() { activeMenu = null; if ($editorViewStore) undoEdit($editorViewStore); }
 	function handleRedo() { activeMenu = null; if ($editorViewStore) redoEdit($editorViewStore); }
+
+	let muted = $state(false);
+
+	$effect(() => {
+		const itemId = projectId;
+		if (itemId) isMuted('project', itemId).then((value) => (muted = value));
+	});
+
+	async function toggleMuted() {
+		activeMenu = null;
+		const itemId = projectId;
+		if (!itemId) return;
+		try {
+			await setMuted('project', itemId, !muted);
+			muted = !muted;
+		} catch (error) {
+			alert((error as Error).message);
+		}
+	}
 </script>
 
 <svelte:window onclick={handleWindowClick} />
@@ -273,6 +297,7 @@
 									<div class="h-px bg-[var(--theme-border)] my-1"></div>
 									<button onclick={() => { activeMenu = null; handleSaveVersion(); }} disabled={saveStatus === 'saving'} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)] flex items-center justify-between">Save Version <span class="text-xs opacity-60">{shortcutText(currentKeybind('saveVersion'))}</span></button>
 									<button onclick={() => { activeMenu = null; openHistory(); }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)] flex items-center gap-2"><Icon icon="mdi:history" class="text-base" /> Version History</button>
+									<button onclick={toggleMuted} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)] flex items-center justify-between gap-4 whitespace-nowrap">Mute notifications<Icon icon="mdi:check" class="text-sm {muted ? '' : 'invisible'}" /></button>
 									<div class="h-px bg-[var(--theme-border)] my-1"></div>
 									{#if isOwner}
 										<button onclick={() => { activeMenu = null; renameName = projectName; showRenameModal = true; }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)]">Rename</button>
@@ -320,6 +345,9 @@
 						{#if activeMenu === 'view'}
 							<div class="absolute left-0 top-full mt-1 min-w-48 w-max bg-[var(--theme-bg)] rounded-xl shadow-xl border border-[var(--theme-border)] py-1 z-[100]">
 								<button onclick={() => { activeMenu = null; $outlineVisibleStore = !$outlineVisibleStore; }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)] flex items-center justify-between whitespace-nowrap gap-4">Outline<Icon icon="mdi:check" class="text-sm {$outlineVisibleStore ? '' : 'invisible'}" /></button>
+								{#if $editorSettingsStore.writingGoals}
+									<button onclick={() => { activeMenu = null; focusModeStore.update((focused) => !focused); }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)] flex items-center justify-between whitespace-nowrap gap-4">Focus mode <span class="text-xs opacity-60">{shortcutText(currentKeybind('focusMode'))}</span></button>
+								{/if}
 								<div class="h-px bg-[var(--theme-border)] my-1"></div>
 								{#each previewModeOptions as option (option.value)}
 									<button onclick={() => { activeMenu = null; choosePreviewMode(option.value); }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)] flex items-center justify-between whitespace-nowrap gap-4">{option.label}<Icon icon="mdi:check" class="text-sm {!$previewWindowStore && $previewModeStore === option.value ? '' : 'invisible'}" /></button>
@@ -337,6 +365,7 @@
 
 		<div class="flex items-center gap-1.5">
 			<CollaboratorAvatars />
+			<NotificationsBell />
 			<div class="mx-1 w-px h-5 bg-[var(--color-line)]"></div>
 			<HeaderTypstLinks />
 			<div class="mx-1 w-px h-5 bg-[var(--color-line)]"></div>
@@ -359,6 +388,7 @@
 				<PreviewModeMenu />
 			{/if}
 			<HeaderExportMenu
+				itemKey={`project:${projectId}`}
 				isLatex={isLatexProject}
 				sourceLabel={`Active .${isLatexFile ? 'tex' : 'typ'} file`}
 				onexport={(format) => handleExport(format === 'source' ? 'typ' : format)}

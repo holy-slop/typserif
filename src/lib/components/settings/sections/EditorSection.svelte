@@ -3,12 +3,14 @@
     import SettingsCard from '#lib/components/settings/SettingsCard.svelte';
     import SettingsRow from '#lib/components/settings/SettingsRow.svelte';
     import ToggleSwitch from '#lib/components/settings/ToggleSwitch.svelte';
+    import { grammarAvailableStore } from '#lib/ts/editor/grammar/grammar-api';
     import KeybindsCard from '#lib/components/settings/KeybindsCard.svelte';
     import { inputClass, secondaryButtonClass } from '#lib/ts/ui/settings';
     import { editorFonts, findEditorFont, loadEditorFont } from '#lib/ts/editor/fonts';
     import {
         defaultEditorSettings,
         editorSettingsStore,
+        keybindModeOptions,
         errorBarOptions,
         indentSizeOptions,
         MAX_FONT_SIZE,
@@ -16,6 +18,7 @@
         MIN_FONT_SIZE,
         spellCheckLanguages,
         updateEditorSettings,
+        type KeybindMode,
         type ErrorBarMode
     } from '#lib/ts/editor/settings';
     import { minimapSizeOptions, type MinimapSize } from '#lib/ts/editor/minimap/minimap-sizes';
@@ -68,11 +71,16 @@
         <SettingsRow label="Check spelling">
             <ToggleSwitch label="Check spelling" checked={$editorSettingsStore.spellCheck} onchange={(checked) => updateEditorSettings({ spellCheck: checked })} />
         </SettingsRow>
+        {#if $grammarAvailableStore}
+            <SettingsRow label="Check grammar and style" description="Underlines grammar, punctuation and style mistakes, checked by this server's grammar checker. Hover over a mark for fixes.">
+                <ToggleSwitch label="Check grammar and style" checked={$editorSettingsStore.grammarCheck} onchange={(checked) => updateEditorSettings({ grammarCheck: checked })} />
+            </SettingsRow>
+        {/if}
         <SettingsRow label="Language" description="Uses the dictionaries installed in your browser." forId="spell-check-language">
             <select
                 id="spell-check-language"
                 value={$editorSettingsStore.spellCheckLanguage}
-                disabled={!$editorSettingsStore.spellCheck}
+                disabled={!$editorSettingsStore.spellCheck && !$editorSettingsStore.grammarCheck}
                 onchange={(event) => updateEditorSettings({ spellCheckLanguage: event.currentTarget.value })}
                 class={inputClass}
             >
@@ -104,6 +112,24 @@
         </SettingsRow>
         <SettingsRow label="Slash commands" description="Open the command list when you type / at the start of a line or after a space, or over selected text.">
             <ToggleSwitch label="Slash commands" checked={$editorSettingsStore.slashCommands} onchange={(checked) => updateEditorSettings({ slashCommands: checked })} />
+        </SettingsRow>
+        <SettingsRow label="Format on save" description="Tidy Typst files with the formatter each time you save a version.">
+            <ToggleSwitch label="Format on save" checked={$editorSettingsStore.formatOnSave} onchange={(checked) => updateEditorSettings({ formatOnSave: checked })} />
+        </SettingsRow>
+        <SettingsRow label="Writing goals and focus mode" description="Set a word goal for each document, see your progress in the footer, and hide everything but the text with focus mode.">
+            <ToggleSwitch label="Writing goals and focus mode" checked={$editorSettingsStore.writingGoals} onchange={(checked) => updateEditorSettings({ writingGoals: checked })} />
+        </SettingsRow>
+        <SettingsRow label="Keybind mode" description="Special keybinding modes for advanced users.">
+            <select
+                id="keybind-mode"
+                value={$editorSettingsStore.keybindMode}
+                onchange={(event) => updateEditorSettings({ keybindMode: event.currentTarget.value as KeybindMode })}
+                class={inputClass}
+            >
+                {#each keybindModeOptions as option (option.value)}
+                    <option value={option.value}>{option.label}</option>
+                {/each}
+            </select>
         </SettingsRow>
     </SettingsCard>
 

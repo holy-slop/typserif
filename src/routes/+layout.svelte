@@ -10,9 +10,11 @@
 	import { resolveEditorColors } from '#lib/ts/themes/colors';
 	import { customThemesStore, loadCustomThemes, findCustomTheme, isCustomThemeKey } from '#lib/ts/themes/custom';
 	import { applyCustomThemeStyles } from '#lib/ts/themes/styles';
-	import { brandingStore, loadBranding, logoUrl, applyAccentColor } from '#lib/ts/themes/branding';
+	import { brandingStore, loadBranding, faviconUrl, applyAccentColor } from '#lib/ts/themes/branding';
 	import BrandingCredit from '#lib/components/BrandingCredit.svelte';
 	import ShortcutHint from '#lib/components/ShortcutHint.svelte';
+	import ShortcutsDialog from '#lib/components/ShortcutsDialog.svelte';
+	import Toasts from '#lib/components/Toasts.svelte';
 	import { reportPageLoad } from '#lib/ts/site/page-load';
 	import { retainPreviewCacheFor } from '#lib/ts/preview/cache';
 
@@ -76,7 +78,7 @@
 
 <svelte:head>
 	<title>{$brandingStore.site_name}</title>
-	<link rel="icon" href={logoUrl($brandingStore)} />
+	<link rel="icon" href={faviconUrl($brandingStore)} />
 	<meta name="description" content={`${$brandingStore.site_name} - ${$brandingStore.tagline}`} />
 	<meta name="theme-color" content={currentColors.background} />
 	<meta property="og:title" content={$brandingStore.site_name} />
@@ -94,6 +96,8 @@
 		<BrandingCredit />
 	{/if}
 	<ShortcutHint />
+	<ShortcutsDialog />
+	<Toasts />
 {:else}
 	<div class="min-h-screen w-full flex items-center justify-center bg-[var(--color-surface-muted)]">
 		<div class="text-[var(--color-ink-muted)] font-medium animate-pulse">Loading {$brandingStore.site_name}...</div>

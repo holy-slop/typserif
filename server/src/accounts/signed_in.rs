@@ -11,6 +11,8 @@ pub struct SignedInUser(pub String);
 
 pub struct ActingAccount(pub String);
 
+pub struct SessionOrDevice(pub String);
+
 const DESKTOP_ROUTE_PREFIX: &str = "/api/desktop/";
 
 fn not_logged_in() -> (StatusCode, String) {
@@ -34,6 +36,21 @@ impl FromRequestParts<AppState> for SignedInUser {
         jar.get("session_user_id")
             .map(|cookie| SignedInUser(cookie.value().to_string()))
             .ok_or_else(not_logged_in)
+    }
+}
+
+impl FromRequestParts<AppState> for SessionOrDevice {
+    type Rejection = (StatusCode, String);
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        if let Some(session) = parts.extensions.get::<crate::accounts::sessions::ActiveSession>() {
+            return Ok(SessionOrDevice(session.user_id.clone()));
+        }
+        if parts.headers.contains_key(AUTHORIZATION) && is_desktop_route(parts) {
+            let user_id = crate::desktop::authenticate(state, &parts.headers).await?;
+            return Ok(SessionOrDevice(user_id));
+        }
+        Err(not_logged_in())
     }
 }
 

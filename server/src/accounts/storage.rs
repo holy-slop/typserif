@@ -18,7 +18,7 @@ const MAX_QUOTA_BYTES: i64 = 1024 * 1024 * 1024 * 1024 * 1024;
 type ApiError = (StatusCode, String);
 
 fn internal_error(error: sqlx::Error) -> ApiError {
-    crate::server_errors::hidden(error)
+    crate::http::server_errors::hidden(error)
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize)]
@@ -26,16 +26,24 @@ pub struct StorageUsage {
     pub documents_size_bytes: i64,
     pub files_size_bytes: i64,
     pub projects_size_bytes: i64,
+    pub fonts_size_bytes: i64,
+    pub trash_size_bytes: i64,
     pub total_size_bytes: i64,
 }
 
 impl StorageUsage {
     fn new(documents_size_bytes: i64, files_size_bytes: i64, projects_size_bytes: i64) -> Self {
+        Self::with_parts(documents_size_bytes, files_size_bytes, projects_size_bytes, 0, 0)
+    }
+
+    fn with_parts(documents_size_bytes: i64, files_size_bytes: i64, projects_size_bytes: i64, fonts_size_bytes: i64, trash_size_bytes: i64) -> Self {
         Self {
             documents_size_bytes,
             files_size_bytes,
             projects_size_bytes,
-            total_size_bytes: documents_size_bytes + files_size_bytes + projects_size_bytes,
+            fonts_size_bytes,
+            trash_size_bytes,
+            total_size_bytes: documents_size_bytes + files_size_bytes + projects_size_bytes + fonts_size_bytes + trash_size_bytes,
         }
     }
 }
@@ -84,23 +92,30 @@ pub struct UserQuotaResponse {
 }
 
 const USAGE_SQL: &str = "SELECT \
-     CAST(COALESCE((SELECT SUM(LENGTH(content)) FROM documents WHERE owner_id = $1), 0) AS BIGINT), \
-     CAST(COALESCE((SELECT SUM(size_bytes) FROM files WHERE owner_id = $2), 0) \
-         + COALESCE((SELECT SUM(ff.size_bytes) FROM font_files ff INNER JOIN font_families fam ON fam.id = ff.family_id \
-         WHERE fam.account_id = $3), 0) AS BIGINT), \
+     CAST(COALESCE((SELECT SUM(LENGTH(content)) FROM documents WHERE owner_id = $1 AND deleted_at IS NULL), 0) AS BIGINT), \
+     CAST(COALESCE((SELECT SUM(size_bytes) FROM files WHERE owner_id = $2 AND deleted_at IS NULL), 0) AS BIGINT), \
      CAST(COALESCE((SELECT SUM(LENGTH(pf.content)) FROM project_files pf \
-         INNER JOIN projects p ON p.id = pf.project_id WHERE p.owner_id = $4), 0) AS BIGINT)";
+         INNER JOIN projects p ON p.id = pf.project_id WHERE p.owner_id = $3 AND p.deleted_at IS NULL), 0) AS BIGINT), \
+     CAST(COALESCE((SELECT SUM(ff.size_bytes) FROM font_files ff INNER JOIN font_families fam ON fam.id = ff.family_id \
+         WHERE fam.account_id = $4), 0) AS BIGINT), \
+     CAST(COALESCE((SELECT SUM(LENGTH(content)) FROM documents WHERE owner_id = $5 AND deleted_at IS NOT NULL), 0) \
+         + COALESCE((SELECT SUM(size_bytes) FROM files WHERE owner_id = $6 AND deleted_at IS NOT NULL), 0) \
+         + COALESCE((SELECT SUM(LENGTH(pf.content)) FROM project_files pf \
+         INNER JOIN projects p ON p.id = pf.project_id WHERE p.owner_id = $7 AND p.deleted_at IS NOT NULL), 0) AS BIGINT)";
 
 pub async fn usage_for(state: &AppState, user_id: &str) -> StorageUsage {
-    let (documents, files, projects) = sqlx::query_as::<_, (i64, i64, i64)>(sql(USAGE_SQL))
+    let (documents, files, projects, fonts, trash) = sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(sql(USAGE_SQL))
+        .bind(user_id)
+        .bind(user_id)
+        .bind(user_id)
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
         .fetch_one(&state.db)
         .await
-        .unwrap_or((0, 0, 0));
-    StorageUsage::new(documents, files, projects)
+        .unwrap_or((0, 0, 0, 0, 0));
+    StorageUsage::with_parts(documents, files, projects, fonts, trash)
 }
 
 pub struct DefaultQuotas {
@@ -186,7 +201,7 @@ pub async fn ensure_room(state: &AppState, owner_id: &str, additional_bytes: i64
 }
 
 fn validate_quota(quota: i64) -> Result<(), ApiError> {
-    if quota < 0 || quota > MAX_QUOTA_BYTES {
+    if !(0..=MAX_QUOTA_BYTES).contains(&quota) {
         return Err((StatusCode::BAD_REQUEST, "Quota must be between 0 and 1 PB".to_string()));
     }
     Ok(())

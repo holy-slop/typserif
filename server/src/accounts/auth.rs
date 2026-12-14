@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::{
     accounts::{auth_settings, avatars, client_info::ClientInfo, login_guard::LockoutRules, lookup, passwords, sessions, sign_in, usernames, verification},
-    models::{User, UserProfile, RegisterRequest, LoginRequest, ChangePasswordRequest, UpdateProfileRequest},
+    accounts::models::{User, UserProfile, RegisterRequest, LoginRequest, ChangePasswordRequest, UpdateProfileRequest},
     AppState,
 };
 use crate::db::sql;
@@ -85,7 +85,7 @@ pub async fn register(
         Err(sqlx::Error::Database(err)) if err.is_unique_violation() => {
             return Err((StatusCode::CONFLICT, "Username or email already exists".to_string()));
         }
-        Err(err) => return Err(crate::server_errors::hidden(err)),
+        Err(err) => return Err(crate::http::server_errors::hidden(err)),
     }
 
     let user = current_user(&state, &user_id).await?;
@@ -104,15 +104,18 @@ pub async fn login(
 
     let user = lookup::user_by_email(&state, &payload.email).await?;
     let verified = passwords::verify_login(&payload.password, user.as_ref().map(|user| user.password_hash.as_str())).await;
-    let user = match user {
-        Some(user) if verified => user,
-        _ => {
-            state.login_guard.record_failure(LOGIN_SCOPE, &payload.email, &client.ip_address, settings.lockout_rules());
-            return Err((StatusCode::UNAUTHORIZED, "Invalid email or password".to_string()));
-        }
+    let (user, from_directory) = match user {
+        Some(user) if verified => (user, false),
+        _ => match directory_user(&state, &settings, &payload.email, &payload.password).await? {
+            Some(user) => (user, true),
+            None => {
+                state.login_guard.record_failure(LOGIN_SCOPE, &payload.email, &client.ip_address, settings.lockout_rules());
+                return Err((StatusCode::UNAUTHORIZED, "Invalid email or password".to_string()));
+            }
+        },
     };
 
-    if !settings.password_login_enabled && user.is_admin == 0 {
+    if !from_directory && !settings.password_login_enabled && user.is_admin == 0 {
         return Err((StatusCode::FORBIDDEN, "Password sign-in is disabled. Use single sign-on instead.".to_string()));
     }
     if auth_settings::verification_required(&state, &settings) && user.email_verified == 0 {
@@ -128,6 +131,14 @@ pub async fn login(
         passwords::temporary::redeem(&state, &user).await?;
     }
     sign_in::complete(&state, jar, &user, sign_in::FirstStep::Password, change_password, &client).await
+}
+
+async fn directory_user(state: &AppState, settings: &auth_settings::AuthSettings, login: &str, password: &str) -> Result<Option<User>, ApiError> {
+    match crate::accounts::sso::ldap::sign_in(state, settings, login, password).await {
+        Ok(Some(user_id)) => lookup::user_by_id(state, &user_id).await,
+        Ok(None) => Ok(None),
+        Err(message) => Err((StatusCode::FORBIDDEN, message)),
+    }
 }
 
 async fn check_current_password(state: &AppState, user: &User, password: &str, client: &ClientInfo) -> Result<(), ApiError> {
@@ -206,7 +217,7 @@ pub async fn update_profile(
         Err(sqlx::Error::Database(err)) if err.is_unique_violation() => {
             Err((StatusCode::CONFLICT, "Username or email already exists".to_string()))
         }
-        Err(err) => Err(crate::server_errors::hidden(err)),
+        Err(err) => Err(crate::http::server_errors::hidden(err)),
     }
 }
 
@@ -252,9 +263,9 @@ pub async fn change_password(
         .bind(&session.user_id)
         .execute(&state.db)
         .await
-        .map_err(crate::server_errors::hidden)?;
+        .map_err(crate::http::server_errors::hidden)?;
 
     sessions::end_all_sessions(&state, &session.user_id, Some(&session.session_id)).await?;
-    crate::desktop::tokens::revoke_all_devices(&state, &session.user_id).await.map_err(crate::server_errors::hidden)?;
+    crate::desktop::tokens::revoke_all_devices(&state, &session.user_id).await.map_err(crate::http::server_errors::hidden)?;
     Ok(StatusCode::OK)
 }

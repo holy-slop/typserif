@@ -23,6 +23,8 @@ Changing your password signs you out of your other browsers.
 - **Active sessions** lists every browser signed in to your account. Sign out of one, or **Sign out everywhere else**. Documents open in those browsers are disconnected at once.
 - **Connected accounts** lets you link or unlink Google, GitHub or your organization's sign-in. You always need at least one way left to sign in.
 
+**App passwords** let programs that cannot use your normal sign-in, such as a [WebDAV drive](drive.md#opening-the-drive-as-a-network-drive-webdav), reach your files. Each password is shown once; revoke it when you stop using that program.
+
 ## Appearance
 
 Choose a color theme and switch between light and dark. The picker lists the built-in themes (Cerberus, Catppuccin, Arch Linux and Sandstone), any **Site themes** your administrator added, and **Your themes**. New browsers start with Cerberus in dark mode. For easier reading, change the text size or turn on high contrast.
@@ -40,15 +42,17 @@ A theme changes colors only. Your server's name, logo and accent color stay as y
 Also saved in your browser:
 
 - **Font** and **font size** for the text you type, with a preview.
-- **Spell checker** and its language.
+- **Spell checker** and its language. If your server has a grammar checker, **Check grammar and style** underlines grammar, punctuation and style mistakes in blue. Hover over one to pick a fix or ignore it.
+- **Format on save** tidies Typst files each time you save a version.
+- **Writing goals and focus mode** adds a word goal per document to the footer and a focus mode that shows only your text.
 - **Line numbers**, and a **minimap** that shows the whole file on the right, in three sizes.
-- **Editing**: **word wrap**, the **indent size** used when you press ++tab++ (2 or 4 spaces), **close brackets and quotes**, which types the closing bracket or quote for you and wraps selected text, and **slash commands**. Turn slash commands off to type `/` without the [command list](editor.md#slash-commands) opening.
+- **Editing**: **word wrap**, the **indent size** used when you press ++tab++ (2 or 4 spaces), **close brackets and quotes**, which types the closing bracket or quote for you and wraps selected text, and **slash commands**. Turn slash commands off to type `/` without the [command list](editor.md#slash-commands) opening. **Keybind mode** selects other editor keybinds to mirror, such as Vim and Emacs.
 - **Tabs** in projects: turn **multiple tabs** off so opening a file replaces the current one, choose whether your tabs **reopen** when you come back to a project, and set the **most open tabs**. When you open one more, the oldest tab closes.
 - **Preview**: **sync editor and preview** (clicking in the editor scrolls the preview there, and clicking the preview jumps to the source), **type in the preview** (edit on the pages in [Preview only](editor.md#typing-in-the-preview)), and the **error bar**: one line, with details, or hidden.
 
 ### Keybinds
 
-Change the keyboard shortcuts of the editor, the language server (rename, go to definition, find references) and projects (Search Everywhere, Find in Files, Replace in Files).
+Change the keyboard shortcuts of the editor, the language server (rename, go to definition, find references) and projects (Search Everywhere, Find in Files, Replace in Files). They apply separately from the keybind mode chosen above.
 
 1. Click the shortcut you want to change.
 2. Press the new keys. A shortcut can be:
@@ -61,6 +65,20 @@ While you are in the middle of a chord, a note at the bottom of the window shows
 
 Shortcuts that clash are marked in red: two actions with the same shortcut, or a shortcut that is also the first step of another action's chord, which blocks that chord. The restore button next to a shortcut puts back its default, and **Reset keybinds** restores them all. New shortcuts apply right away.
 
+## Notifications
+
+Choose which notifications also reach you by email: mentions, assigned comments, replies, comments on your items and items shared with you. Each can be sent right away, gathered in a daily summary, or not sent. The bell in the top bar always shows them. See [Notifications](collaboration.md#notifications).
+
+## Snippets
+
+Snippets are pieces of text you type often, such as a theorem box, a letter heading or a table you reuse.
+
+1. Choose **New snippet** and give it a name and a short **shortcut** such as `thm`.
+2. Write the text. Put `$1`, `$2` and so on where the cursor should stop: after inserting, press ++tab++ to move to the next one.
+3. Pick whether it is for Typst, LaTeX or all files, and whether it is only yours or belongs to one of your teams. Team snippets are shared with everyone in the team; members who are not viewers can change them.
+
+In the editor, type `/` and find the snippet under **Snippets**, or type its shortcut and pick it from the suggestions.
+
 ## Fonts
 
 Your own fonts. Add them by uploading font files or a ZIP, or from Google Fonts, and use them in all your documents and projects. See [Fonts and images](fonts-and-images.md#fonts).
@@ -70,6 +88,15 @@ Your own fonts. Add them by uploading font files or a ZIP, or from Google Fonts,
 How much space your documents and files use, and your limit if there is one.
 
 The **Trash** card shows how many items are in your trash and how long they are kept. **Open trash** goes to the [trash](drive.md#trash), and **Empty trash** deletes everything in it for good.
+
+## Backups
+
+- **Download ZIP** saves your whole drive at once: documents as `.typ` and `.tex` files, projects as folders, drawings as `.excalidraw` files and uploads as they are. In a team space it downloads the team's drive.
+- **New backup** sends a ZIP of your drive or a team's drive to another place every day or week, and keeps the last few, deleting older ones it made:
+    - **WebDAV**, such as a Nextcloud or ownCloud folder or a NAS. Use the folder's WebDAV address and an app password.
+    - **S3-compatible** storage, such as Amazon S3, Backblaze B2, Cloudflare R2 or MinIO, with an access key.
+- **Back up now** runs one straight away; the list shows when each backup last ran and whether it worked. Passwords and keys are stored encrypted.
+- Addresses on private networks are refused unless your administrator allows them with `REMOTE_URLS_ALLOW_PRIVATE`.
 
 ## Public links
 
@@ -88,6 +115,15 @@ The **SSH key** card creates the SSH key Typserif uses for repositories linked o
 ## API keys
 
 Keys let your own programs and scripts turn Typst and LaTeX into PDFs and images through Typserif. Create, renew and delete keys here, and watch how much they are used. A new key is only shown once, so copy it straight away. See the [API overview](../api/index.md).
+
+## Webhooks
+
+A webhook sends a message to another service when something happens: a comment or reply on your items, a mention of you, something shared with you, or a new document, drawing or project. Paste a Discord or Slack webhook address to get a chat message, or any other address to get JSON.
+
+- Choose **New webhook**, give it a name and address, and pick the events. Team owners and members can add webhooks for a team's items.
+- **Send test** sends a test message. **Deliveries** shows the last 25 attempts and their results. Failed deliveries are tried again twice.
+- Other services can check that a request came from your server: the `X-Typserif-Signature` header is `sha256=` followed by the HMAC-SHA256 of the request body, keyed with the webhook's **Secret**.
+- Addresses on private networks are refused unless your administrator allows them with `REMOTE_URLS_ALLOW_PRIVATE`.
 
 ## Devices
 

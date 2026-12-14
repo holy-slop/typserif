@@ -2,6 +2,7 @@ import { writable } from 'svelte/store';
 import { isMinimapSize, type MinimapSize } from './minimap/minimap-sizes';
 
 export type ErrorBarMode = 'compact' | 'details' | 'hidden';
+export type KeybindMode = 'default' | 'vim' | 'emacs';
 
 export interface EditorSettings {
     fontSize: number;
@@ -18,9 +19,13 @@ export interface EditorSettings {
     indentSize: number;
     autoCloseBrackets: boolean;
     slashCommands: boolean;
+    formatOnSave: boolean;
+    grammarCheck: boolean;
+    writingGoals: boolean;
     previewSync: boolean;
     typeInPreview: boolean;
     errorBar: ErrorBarMode;
+    keybindMode: KeybindMode;
 }
 
 export const MIN_FONT_SIZE = 10;
@@ -39,6 +44,12 @@ export const errorBarOptions: { value: ErrorBarMode; label: string }[] = [
     { value: 'compact', label: 'One line' },
     { value: 'details', label: 'With details' },
     { value: 'hidden', label: 'Hidden' }
+];
+
+export const keybindModeOptions: { value: KeybindMode; label: string }[] = [
+    { value: 'default', label: 'Normal' },
+    { value: 'vim', label: 'Vim' },
+    { value: 'emacs', label: 'Emacs' }
 ];
 
 export const spellCheckLanguages = [
@@ -67,9 +78,13 @@ export const defaultEditorSettings: EditorSettings = {
     indentSize: 2,
     autoCloseBrackets: true,
     slashCommands: true,
+    formatOnSave: false,
+    grammarCheck: false,
+    writingGoals: false,
     previewSync: true,
     typeInPreview: true,
-    errorBar: 'compact'
+    errorBar: 'compact',
+    keybindMode: 'default'
 };
 
 const STORAGE_KEY = 'editor-settings';
@@ -90,7 +105,8 @@ function validSettings(settings: EditorSettings): EditorSettings {
         minimapSize: isMinimapSize(settings.minimapSize) ? settings.minimapSize : defaultEditorSettings.minimapSize,
         maxTabs: allowedOr(Number(settings.maxTabs), maxTabOptions.map((option) => option.value), defaultEditorSettings.maxTabs),
         indentSize: allowedOr(Number(settings.indentSize), indentSizeOptions, defaultEditorSettings.indentSize),
-        errorBar: allowedOr(settings.errorBar, errorBarOptions.map((option) => option.value), defaultEditorSettings.errorBar)
+        errorBar: allowedOr(settings.errorBar, errorBarOptions.map((option) => option.value), defaultEditorSettings.errorBar),
+        keybindMode: allowedOr(settings.keybindMode, keybindModeOptions.map((option) => option.value), defaultEditorSettings.keybindMode)
     };
 }
 

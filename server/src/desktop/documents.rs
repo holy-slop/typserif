@@ -42,7 +42,7 @@ pub async fn list_documents(
         .fetch_all(&state.db)
         .await,
     }
-    .map_err(crate::server_errors::hidden)?;
+    .map_err(crate::http::server_errors::hidden)?;
 
     Ok(Json(
         rows.into_iter()
@@ -78,7 +78,7 @@ pub async fn list_shared(
     .bind(&user_id)
     .fetch_all(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?;
+    .map_err(crate::http::server_errors::hidden)?;
 
     let projects = sqlx::query_as::<_, (String, String, String, String, String)>(
         sql("SELECT p.id, p.name, p.entrypoint, p.updated_at, c.role FROM projects p \
@@ -88,7 +88,7 @@ pub async fn list_shared(
     .bind(&user_id)
     .fetch_all(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?;
+    .map_err(crate::http::server_errors::hidden)?;
 
     Ok(Json(SharedItems {
         documents: documents
@@ -218,7 +218,7 @@ pub async fn push_document(
         .bind(&id)
         .fetch_optional(&state.db)
         .await
-        .map_err(crate::server_errors::hidden)?
+        .map_err(crate::http::server_errors::hidden)?
         .and_then(|(content,)| content);
     let merged_blob = crate::realtime::live_documents::store_text(&state, &room, stored_blob.as_deref(), &payload.content).await;
 
@@ -228,7 +228,7 @@ pub async fn push_document(
         .bind(&id)
         .execute(&state.db)
         .await
-        .map_err(crate::server_errors::hidden)?;
+        .map_err(crate::http::server_errors::hidden)?;
 
     crate::drive::activity::mark_document_edited(&state, &id, Some(&user_id)).await;
     let owner_id = document_owner(&state, &id).await.unwrap_or(user_id);
@@ -274,7 +274,7 @@ pub async fn create_document(
     .bind(language)
     .execute(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?;
+    .map_err(crate::http::server_errors::hidden)?;
 
     notify_devices(&state, &user_id, DeviceEvent::structure()).await;
 
@@ -291,6 +291,8 @@ pub async fn create_document(
 #[derive(Deserialize)]
 pub struct MoveDocumentBody {
     pub folder_id: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 pub async fn move_document(
@@ -311,7 +313,17 @@ pub async fn move_document(
     .bind(&user_id)
     .execute(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?;
+    .map_err(crate::http::server_errors::hidden)?;
+
+    if let Some(title) = payload.title.as_deref().map(str::trim).filter(|title| !title.is_empty()) {
+        sqlx::query(sql("UPDATE documents SET title = $1 WHERE id = $2 AND owner_id = $3"))
+            .bind(title)
+            .bind(&id)
+            .bind(&user_id)
+            .execute(&state.db)
+            .await
+            .map_err(crate::http::server_errors::hidden)?;
+    }
 
     crate::sharing::access::revalidate_resource(&state, crate::sharing::access::Resource::Document(id.clone())).await;
 
@@ -320,7 +332,7 @@ pub async fn move_document(
     .bind(&user_id)
     .fetch_optional(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?
+    .map_err(crate::http::server_errors::hidden)?
     .ok_or((StatusCode::NOT_FOUND, "Document not found".to_string()))?;
 
     notify_devices(&state, &user_id, DeviceEvent::structure()).await;

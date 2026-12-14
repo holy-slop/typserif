@@ -5,6 +5,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use axum_extra::extract::cookie::SignedCookieJar;
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 
 use crate::accounts::signed_in::SignedInUser;
@@ -111,24 +112,16 @@ async fn read_field(field: axum::extract::multipart::Field<'_>, limit: usize) ->
     Ok(bytes.to_vec())
 }
 
-pub async fn save_export(
-    State(state): State<AppState>,
-    SignedInUser(user_id): SignedInUser,
-    Path(document_id): Path<String>,
-    mut multipart: Multipart,
-) -> Result<StatusCode, ApiError> {
-    let (document, role) = access::document_role(&state, &document_id, &Some(user_id)).await.ok_or_else(not_found)?;
+#[derive(Deserialize)]
+pub struct EncodedExport {
+    svg: String,
+    png: Option<String>,
+}
+
+async fn store_export(state: &AppState, user_id: String, document_id: &str, svg: Option<Vec<u8>>, png: Option<Vec<u8>>) -> Result<StatusCode, ApiError> {
+    let (document, role) = access::document_role(state, document_id, &Some(user_id)).await.ok_or_else(not_found)?;
     if !role.can_edit() || !is_drawing(&document) {
         return Err((StatusCode::FORBIDDEN, "Only editors of a drawing can save its image".to_string()));
-    }
-    let mut svg = None;
-    let mut png = None;
-    while let Some(field) = multipart.next_field().await.map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))? {
-        match field.name() {
-            Some("svg") => svg = Some(read_field(field, MAX_SVG_BYTES).await?),
-            Some("png") => png = Some(read_field(field, MAX_PNG_BYTES).await?),
-            _ => {}
-        }
     }
     let svg = svg
         .and_then(|bytes| String::from_utf8(bytes).ok())
@@ -139,7 +132,7 @@ pub async fn save_export(
         .bind(&document.id)
         .execute(&state.db)
         .await
-        .map_err(crate::server_errors::hidden)?;
+        .map_err(crate::http::server_errors::hidden)?;
     sqlx::query(sql("INSERT INTO drawing_exports (document_id, svg, png, updated_at) VALUES ($1, $2, $3, $4)"))
         .bind(&document.id)
         .bind(&svg)
@@ -147,19 +140,79 @@ pub async fn save_export(
         .bind(timestamp_now())
         .execute(&state.db)
         .await
-        .map_err(crate::server_errors::hidden)?;
+        .map_err(crate::http::server_errors::hidden)?;
     let thumbnail = (svg.len() <= MAX_THUMBNAIL_BYTES).then_some(svg);
     sqlx::query(sql("UPDATE documents SET thumbnail_svg = $1 WHERE id = $2"))
         .bind(thumbnail)
         .bind(&document.id)
         .execute(&state.db)
         .await
-        .map_err(crate::server_errors::hidden)?;
+        .map_err(crate::http::server_errors::hidden)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn save_export(
+    State(state): State<AppState>,
+    SignedInUser(user_id): SignedInUser,
+    Path(document_id): Path<String>,
+    mut multipart: Multipart,
+) -> Result<StatusCode, ApiError> {
+    let mut svg = None;
+    let mut png = None;
+    while let Some(field) = multipart.next_field().await.map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))? {
+        match field.name() {
+            Some("svg") => svg = Some(read_field(field, MAX_SVG_BYTES).await?),
+            Some("png") => png = Some(read_field(field, MAX_PNG_BYTES).await?),
+            _ => {}
+        }
+    }
+    store_export(&state, user_id, &document_id, svg, png).await
+}
+
+pub async fn save_encoded_export(
+    State(state): State<AppState>,
+    SignedInUser(user_id): SignedInUser,
+    Path(document_id): Path<String>,
+    Json(export): Json<EncodedExport>,
+) -> Result<StatusCode, ApiError> {
+    if export.svg.len() > MAX_SVG_BYTES {
+        return Err((StatusCode::PAYLOAD_TOO_LARGE, "This drawing's image is too large".to_string()));
+    }
+    let png = match export.png {
+        Some(encoded) => {
+            let bytes = BASE64.decode(encoded).map_err(|_| (StatusCode::BAD_REQUEST, "The PNG image could not be read".to_string()))?;
+            if bytes.len() > MAX_PNG_BYTES {
+                return Err((StatusCode::PAYLOAD_TOO_LARGE, "This drawing's image is too large".to_string()));
+            }
+            Some(bytes)
+        }
+        None => None,
+    };
+    store_export(&state, user_id, &document_id, Some(export.svg.into_bytes()), png).await
+}
+
+#[derive(Serialize)]
+pub struct DrawingImages {
+    svg: Option<String>,
+    png: Option<String>,
+}
+
+pub async fn export_images(
+    State(state): State<AppState>,
+    SignedInUser(user_id): SignedInUser,
+    Path(document_id): Path<String>,
+) -> Result<Json<DrawingImages>, ApiError> {
+    let (document, _) = access::document_role(&state, &document_id, &Some(user_id)).await.ok_or_else(not_found)?;
+    if !is_drawing(&document) {
+        return Err(not_found());
+    }
+    let svg = export_bytes(&state, &document.id, ImageFormat::Svg).await.and_then(|bytes| String::from_utf8(bytes).ok());
+    let png = export_bytes(&state, &document.id, ImageFormat::Png).await.map(|bytes| BASE64.encode(bytes));
+    Ok(Json(DrawingImages { svg, png }))
+}
+
 fn image_response(format: ImageFormat, bytes: Vec<u8>) -> Response {
-    let mut response = crate::user_content::response(format.mime_type(), bytes);
+    let mut response = crate::security::user_content::response(format.mime_type(), bytes);
     response.headers_mut().insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-cache"));
     response
 }

@@ -25,7 +25,7 @@ pub async fn list_projects(
     .bind(&user_id)
     .fetch_all(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?;
+    .map_err(crate::http::server_errors::hidden)?;
 
     let shared = sqlx::query_as::<_, (String, String, String, Option<String>, String, String)>(
         sql("SELECT p.id, p.name, p.entrypoint, p.folder_id, p.updated_at, c.role FROM projects p \
@@ -35,7 +35,7 @@ pub async fn list_projects(
     .bind(&user_id)
     .fetch_all(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?;
+    .map_err(crate::http::server_errors::hidden)?;
 
     let mut projects: Vec<ProjectSummary> = owned
         .into_iter()
@@ -102,13 +102,13 @@ pub async fn create_project(
     .bind(&entrypoint)
     .execute(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?;
+    .map_err(crate::http::server_errors::hidden)?;
 
     let project = sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1"))
     .bind(&project_id)
     .fetch_one(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?;
+    .map_err(crate::http::server_errors::hidden)?;
 
     notify_devices(&state, &user_id, DeviceEvent::structure()).await;
 
@@ -143,6 +143,8 @@ pub async fn delete_project(
 #[derive(Deserialize)]
 pub struct MoveProjectBody {
     pub folder_id: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 pub async fn move_project(
@@ -163,7 +165,17 @@ pub async fn move_project(
     .bind(&user_id)
     .execute(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?;
+    .map_err(crate::http::server_errors::hidden)?;
+
+    if let Some(name) = payload.name.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
+        sqlx::query(sql("UPDATE projects SET name = $1 WHERE id = $2 AND owner_id = $3"))
+            .bind(name)
+            .bind(&project_id)
+            .bind(&user_id)
+            .execute(&state.db)
+            .await
+            .map_err(crate::http::server_errors::hidden)?;
+    }
 
     crate::sharing::access::revalidate_resource(&state, crate::sharing::access::Resource::Project(project_id.clone())).await;
 
@@ -172,7 +184,7 @@ pub async fn move_project(
     .bind(&user_id)
     .fetch_optional(&state.db)
     .await
-    .map_err(crate::server_errors::hidden)?
+    .map_err(crate::http::server_errors::hidden)?
     .ok_or((StatusCode::NOT_FOUND, "Project not found".to_string()))?;
 
     notify_devices(&state, &user_id, DeviceEvent::structure()).await;

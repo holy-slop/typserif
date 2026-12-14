@@ -196,11 +196,11 @@ pub async fn save(state: &AppState, settings: &AuthSettings) -> Result<(), ApiEr
     ];
     save_settings(state, &entries)
         .await
-        .map_err(crate::server_errors::hidden)
+        .map_err(crate::http::server_errors::hidden)
 }
 
 pub fn email_links_available(state: &AppState) -> bool {
-    state.mailer.is_configured() && crate::site_url::public_url().is_some()
+    state.mailer.is_configured() && crate::http::site_url::public_url().is_some()
 }
 
 pub fn email_code_login_available(state: &AppState, settings: &AuthSettings) -> bool {
@@ -237,6 +237,7 @@ pub struct AuthOptions {
     pub min_password_length: i64,
     pub providers: Vec<ProviderButton>,
     pub registration_provider: Option<RegistrationProvider>,
+    pub directory_name: Option<&'static str>,
 }
 
 pub async fn auth_options(State(state): State<AppState>) -> Json<AuthOptions> {
@@ -263,7 +264,7 @@ pub async fn auth_options(State(state): State<AppState>) -> Json<AuthOptions> {
     });
 
     Json(AuthOptions {
-        password_login_enabled: settings.password_login_enabled,
+        password_login_enabled: settings.password_login_enabled || crate::accounts::sso::ldap::directory_name().is_some(),
         registration_enabled: policy.registration_enabled && settings.password_login_enabled,
         password_reset_available: settings.password_login_enabled && email_links_available(&state),
         email_code_login_available: email_code_login_available(&state, &settings),
@@ -272,5 +273,6 @@ pub async fn auth_options(State(state): State<AppState>) -> Json<AuthOptions> {
         min_password_length: settings.min_password_length,
         providers,
         registration_provider,
+        directory_name: crate::accounts::sso::ldap::directory_name(),
     })
 }

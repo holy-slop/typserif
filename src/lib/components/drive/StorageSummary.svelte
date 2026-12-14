@@ -1,11 +1,5 @@
 <script lang="ts" module>
-    type StorageStats = {
-        documents_size_bytes: number;
-        files_size_bytes: number;
-        projects_size_bytes: number;
-        total_size_bytes: number;
-        quota_bytes: number;
-    };
+    import type { StorageStats } from '#lib/ts/account/storage-categories';
 
     // Last stats per workspace, so remounting after navigation shows them without a loading flash.
     const statsCache = new Map<string, StorageStats>();
@@ -19,6 +13,7 @@
     import { formatBytes } from '#lib/ts/ui/settings';
     import { activeTeamStore } from '#lib/ts/account/workspace';
     import { userStore } from '#lib/ts/account/auth';
+    import { storageCategories } from '#lib/ts/account/storage-categories';
 
     let { collapsed }: { collapsed: boolean } = $props();
 
@@ -36,7 +31,7 @@
     });
     let breakdownLabel = $derived(
         stats
-            ? `Documents ${formatBytes(stats.documents_size_bytes)} · Files ${formatBytes(stats.files_size_bytes)} · Projects ${formatBytes(stats.projects_size_bytes)}`
+            ? storageCategories.map((category) => `${category.shortLabel} ${formatBytes(category.bytes(stats!))}`).join(' · ')
             : undefined
     );
 
@@ -88,9 +83,9 @@
                 {#if overQuota}
                     <div class="h-full w-full bg-[var(--color-danger)]"></div>
                 {:else}
-                    <div class="h-full bg-[var(--color-accent)]" style="width: {share(stats.documents_size_bytes)}%"></div>
-                    <div class="h-full bg-purple-500" style="width: {share(stats.files_size_bytes)}%"></div>
-                    <div class="h-full bg-teal-500" style="width: {share(stats.projects_size_bytes)}%"></div>
+                    {#each storageCategories as category (category.label)}
+                        <div class="h-full {category.colorClass}" style="width: {share(category.bytes(stats))}%"></div>
+                    {/each}
                 {/if}
             </div>
         {:else if !loadFailed}
