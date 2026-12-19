@@ -71,11 +71,33 @@ export function bindingShape(binding: string): BindingShape | null {
     return null;
 }
 
+/** Characters of the punctuation keys on a US layout, without and with Shift. */
+const punctuationKeys: Record<string, [string, string]> = {
+    Minus: ['-', '_'],
+    Equal: ['=', '+'],
+    BracketLeft: ['[', '{'],
+    BracketRight: [']', '}'],
+    Backslash: ['\\', '|'],
+    Semicolon: [';', ':'],
+    Quote: ["'", '"'],
+    Backquote: ['`', '~'],
+    Comma: [',', '<'],
+    Period: ['.', '>'],
+    Slash: ['/', '?']
+};
+
+const shiftedDigits = ')!@#$%^&*(';
+
+/** Option on a Mac types special characters (Option+; gives …), so for those the key is read from its position. */
 function keyNameFromEvent(event: KeyStrokeInput) {
     if (event.key === ' ') return 'Space';
     const typedSpecialCharacter = event.altKey && isMac && !/^[\x21-\x7e]$/.test(event.key);
     if (typedSpecialCharacter && event.code.startsWith('Key')) return event.code.slice(3).toLowerCase();
-    if (typedSpecialCharacter && event.code.startsWith('Digit')) return event.code.slice(5);
+    if (typedSpecialCharacter && event.code.startsWith('Digit')) {
+        const digit = event.code.slice(5);
+        return event.shiftKey ? shiftedDigits[Number(digit)] : digit;
+    }
+    if (typedSpecialCharacter && punctuationKeys[event.code]) return punctuationKeys[event.code][event.shiftKey ? 1 : 0];
     return event.key.length === 1 ? event.key.toLowerCase() : event.key;
 }
 
