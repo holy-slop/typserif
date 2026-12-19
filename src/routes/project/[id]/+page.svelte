@@ -20,6 +20,8 @@
 	import ProjectToolbar from '#lib/components/project/ProjectToolbar.svelte';
 	import PublishPackageModal from '#lib/components/PublishPackageModal.svelte';
 	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
+	import UploadConflictModal from '#lib/components/project/UploadConflictModal.svelte';
+	import { conflictingUploads, keepBothName, uploadPath } from '#lib/ts/drive/project-uploads';
 	import type { Diagnostic, PagePoint } from '#lib/ts/preview/typst-api';
 	import { locateError } from '#lib/ts/preview/error-location';
 	import { cursorClickSync, revealOffset } from '#lib/ts/editor/preview-sync';
@@ -362,10 +364,37 @@
 		}
 	}
 
-	async function uploadFiles(fileList: FileList, folder = '') {
+	let pendingUpload = $state<{ files: File[]; folder: string; conflicts: string[] } | null>(null);
+
+	function uploadFiles(fileList: FileList, folder = '') {
+		const chosen = [...fileList];
+		const conflicts = conflictingUploads(chosen.map((file) => file.name), folder, files.map((file) => file.path));
+		if (conflicts.length > 0) pendingUpload = { files: chosen, folder, conflicts };
+		else void sendUpload(chosen, folder);
+	}
+
+	function resolveUpload(keepBoth: boolean) {
+		if (!pendingUpload) return;
+		const { files: chosen, folder, conflicts } = pendingUpload;
+		pendingUpload = null;
+		if (!keepBoth) {
+			void sendUpload(chosen, folder);
+			return;
+		}
+		const taken = new Set([...files.map((file) => file.path), ...chosen.map((file) => uploadPath(folder, file.name))]);
+		const renamed = chosen.map((file) => {
+			if (!conflicts.includes(file.name)) return file;
+			const name = keepBothName(file.name, folder, taken);
+			taken.add(uploadPath(folder, name));
+			return new File([file], name, { type: file.type, lastModified: file.lastModified });
+		});
+		void sendUpload(renamed, folder);
+	}
+
+	async function sendUpload(chosen: File[], folder: string) {
 		const form = new FormData();
 		if (folder) form.append('folder', folder);
-		for (const f of fileList) form.append('file', f);
+		for (const f of chosen) form.append('file', f);
 		const res = await fetch(`/api/projects/${projectId}/files/upload`, { method: 'POST', body: form });
 		if (res.ok) {
 			await loadFiles();
@@ -747,6 +776,16 @@
 
 {#if showPublish}
 	<PublishPackageModal {projectId} onClose={() => (showPublish = false)} />
+{/if}
+
+{#if pendingUpload}
+	<UploadConflictModal
+		names={pendingUpload.conflicts}
+		folder={pendingUpload.folder}
+		onreplace={() => resolveUpload(false)}
+		onkeepboth={() => resolveUpload(true)}
+		onclose={() => (pendingUpload = null)}
+	/>
 {/if}
 
 {#if fileToDelete}
