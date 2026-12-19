@@ -180,17 +180,26 @@ pub async fn update_folder(
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
 
+    let not_found = || (StatusCode::NOT_FOUND, "Folder not found".to_string());
+    let (owner_id, parent_id) = sqlx::query_as::<_, (String, Option<String>)>(sql("SELECT owner_id, parent_id FROM folders WHERE id = $1 AND deleted_at IS NULL"))
+        .bind(&id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(crate::http::server_errors::hidden)?
+        .ok_or_else(not_found)?;
+    crate::sharing::access::require_rename_access(&state, parent_id.as_deref(), &owner_id, &user_id, true, not_found()).await?;
+
     sqlx::query(sql("UPDATE folders SET name = $1 WHERE id = $2 AND owner_id = $3"))
     .bind(&payload.name)
     .bind(&id)
-    .bind(&user_id)
+    .bind(&owner_id)
     .execute(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?;
 
     let folder = sqlx::query_as::<_, Folder>(sql("SELECT id, owner_id, parent_id, name, created_at, color FROM folders WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL"))
     .bind(&id)
-    .bind(&user_id)
+    .bind(&owner_id)
     .fetch_optional(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?;

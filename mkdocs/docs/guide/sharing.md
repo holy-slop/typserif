@@ -67,7 +67,7 @@ Shared folders are read-only in the other person's drive at first: they can open
 
 When you share a folder with an editor, you can also turn on:
 
-- **Add files**: they can create documents, drawings, projects and folders in the folder and its subfolders, and upload files there. What they add belongs to you and counts toward your storage, so it stays in the folder and is shared like the rest of it.
+- **Add files**: they can create documents, drawings, projects and folders in the folder and its subfolders, upload files there, and rename what is inside. Moving items and their links stay with you. What they add belongs to you and counts toward your storage, so it stays in the folder and is shared like the rest of it.
 - **Delete files**: they can move items in the folder and its subfolders to your trash. You can restore them from there.
 
 Change these later on the person's row in **Share**. They do nothing for suggesters and viewers.

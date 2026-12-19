@@ -175,15 +175,18 @@ pub async fn update_project(
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
 
+    let not_found = || (StatusCode::NOT_FOUND, "Project not found".to_string());
     let mut project = sqlx::query_as::<_, Project>(
-        sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL")
+        sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1 AND deleted_at IS NULL")
     )
     .bind(&id)
-    .bind(&user_id)
     .fetch_optional(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?
-    .ok_or((StatusCode::NOT_FOUND, "Project not found".to_string()))?;
+    .ok_or_else(not_found)?;
+    let only_renaming = payload.folder_id.is_none() && payload.public_role.is_none() && payload.entrypoint.is_none();
+    crate::sharing::access::require_rename_access(&state, project.folder_id.as_deref(), &project.owner_id, &user_id, only_renaming, not_found()).await?;
+    let owner_id = project.owner_id.clone();
 
     if let Some(name) = payload.name {
         project.name = name;
@@ -206,20 +209,20 @@ pub async fn update_project(
     .bind(&project.public_role)
     .bind(crate::db::timestamp_now())
     .bind(&id)
-    .bind(&user_id)
+    .bind(&owner_id)
     .execute(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?;
 
     let project = sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL"))
     .bind(&id)
-    .bind(&user_id)
+    .bind(&owner_id)
     .fetch_one(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?;
 
     crate::sharing::access::revalidate_resource(&state, crate::sharing::access::Resource::Project(id.clone())).await;
-    notify_devices(&state, &user_id, DeviceEvent::structure()).await;
+    notify_devices(&state, &owner_id, DeviceEvent::structure()).await;
 
     Ok(Json(project))
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { trackRename } from '#lib/ts/sharing/folder-rights';
 	import { exportTypst, type ExportFormat } from '#lib/ts/preview/typst-api';
 	import { isMuted, setMuted } from '#lib/ts/account/notifications';
 	import NotificationsBell from '#lib/components/notifications/NotificationsBell.svelte';
@@ -94,6 +95,8 @@
 	let sourceFileExtension = $derived(sourceExtension(language));
 	let readOnly = $derived(role !== 'owner' && role !== 'editor');
 	let isOwner = $derived(role === 'owner');
+	let canRename = $state(false);
+	$effect(() => trackRename('document', docId, role, (allowed) => (canRename = allowed)));
 	let directEditing = $derived(!readOnly && !$suggestingModeStore);
 	let canComment = $derived(role === 'owner' || role === 'editor' || role === 'suggester');
 
@@ -233,7 +236,7 @@
 			openHistory: canEdit && docId ? () => goto(`/doc/${docId}/history`) : undefined,
 			saveVersion: canEdit && docId ? handleSaveVersion : undefined,
 			makeCopy: $userStore && docId ? makeCopy : undefined,
-			rename: isOwner && docId ? openRename : undefined
+			rename: canRename && docId ? openRename : undefined
 		});
 		return untrack(() => registerPageActions(actions));
 	});
@@ -324,7 +327,7 @@
 								<button onclick={() => { activeMenu = null; handleSaveVersion(); }} disabled={saveStatus === 'saving'} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between">Save Version <span class="text-xs opacity-60">{shortcutText(currentKeybind('saveVersion'))}</span></button>
 								<button onclick={toggleMuted} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between gap-4 whitespace-nowrap">Mute notifications<Icon icon="mdi:check" class="text-sm {muted ? '' : 'invisible'}" /></button>
 								<div class="h-px bg-[var(--theme-border)] my-1"></div>
-								{#if isOwner}
+								{#if canRename}
 								<button onclick={() => { activeMenu = null; openRename(); }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)]">Rename</button>
 								{/if}
 								<button onclick={() => { activeMenu = null; isShareModalOpen = true; }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)]">Share</button>

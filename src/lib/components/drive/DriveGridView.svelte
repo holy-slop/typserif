@@ -11,7 +11,7 @@
     type ItemType = 'document' | 'folder' | 'file' | 'project';
 
     let {
-        folders, projects, documents, files = [], readOnly = false, canDelete = undefined, canShare = () => false, dragOverFolderId, setDragOverFolderId, activeMenu, setActiveMenu,
+        folders, projects, documents, files = [], readOnly = false, canDelete = undefined, canRename = undefined, canShare = () => false, dragOverFolderId, setDragOverFolderId, activeMenu, setActiveMenu,
         navigateToFolder, handleDrop, openInfo, openRename, openDelete, shareItem, duplicate, changeFolderColor, replaceFile, openPreview, selectionFor
     }: {
         folders: any[];
@@ -20,6 +20,7 @@
         files?: any[];
         readOnly?: boolean;
         canDelete?: boolean;
+        canRename?: boolean;
         canShare?: (item: any) => boolean;
         dragOverFolderId: string | null;
         setDragOverFolderId: (id: string | null) => void;
@@ -59,6 +60,7 @@
                     {openInfo}
                     {readOnly}
                     {canDelete}
+                    {canRename}
                     canShare={canShare(folder)}
                     selection={selectionFor('folder', folder)}
                 />
@@ -75,6 +77,7 @@
                     {shareItem}
                     {readOnly}
                     {canDelete}
+                    {canRename}
                     canShare={canShare(project)}
                     selection={selectionFor('project', project)}
                 />
@@ -99,6 +102,7 @@
                     duplicateDoc={(id) => duplicate(id, 'document')}
                     {readOnly}
                     {canDelete}
+                    {canRename}
                     canShare={canShare(doc)}
                     selection={selectionFor('document', doc)}
                 />
@@ -113,6 +117,7 @@
                     {openPreview}
                     {readOnly}
                     {canDelete}
+                    {canRename}
                     selection={selectionFor('file', file)}
                 />
             {/each}

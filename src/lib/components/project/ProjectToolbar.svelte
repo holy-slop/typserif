@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { trackRename } from '#lib/ts/sharing/folder-rights';
 	import { downloadProject } from '#lib/ts/drive/downloads';
 	import { isMuted, setMuted } from '#lib/ts/account/notifications';
 	import NotificationsBell from '#lib/components/notifications/NotificationsBell.svelte';
@@ -79,6 +80,8 @@
 	let isViewer = $derived(role === 'viewer');
 	let canEdit = $derived(role === 'owner' || role === 'editor');
 	let isOwner = $derived(role === 'owner');
+	let canRename = $state(false);
+	$effect(() => trackRename('project', projectId, role, (allowed) => (canRename = allowed)));
 	let directEditing = $derived(canEdit && !$suggestingModeStore);
 	let imageLibrary = $derived(projectImageLibrary(projectId, onFilesChanged));
 	let isLatexFile = $derived(activePath.toLowerCase().endsWith('.tex'));
@@ -183,7 +186,7 @@
 			openReplaceInFiles: onReplaceInFiles,
 			openGit: canEdit && $userStore ? () => (showGit = true) : undefined,
 			makeCopy: $userStore ? makeCopy : undefined,
-			rename: isOwner ? () => { renameName = projectName; showRenameModal = true; } : undefined,
+			rename: canRename ? () => { renameName = projectName; showRenameModal = true; } : undefined,
 			downloadArchive: () => downloadProject(projectId),
 			openHistory: canEdit ? openHistory : undefined,
 			saveVersion: canEdit ? handleSaveVersion : undefined
@@ -299,7 +302,7 @@
 									<button onclick={() => { activeMenu = null; openHistory(); }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)] flex items-center gap-2"><Icon icon="mdi:history" class="text-base" /> Version History</button>
 									<button onclick={toggleMuted} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)] flex items-center justify-between gap-4 whitespace-nowrap">Mute notifications<Icon icon="mdi:check" class="text-sm {muted ? '' : 'invisible'}" /></button>
 									<div class="h-px bg-[var(--theme-border)] my-1"></div>
-									{#if isOwner}
+									{#if canRename}
 										<button onclick={() => { activeMenu = null; renameName = projectName; showRenameModal = true; }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)]">Rename</button>
 									{/if}
 									{#if !isLatexFile}

@@ -463,6 +463,7 @@
     });
     let canCreateHere = $derived(!inStarred && !inSharedDrive && (browsingSharedFolder ? sharedFolderRights.can_create : canChangeWorkspace));
     let canDeleteHere = $derived(browsingSharedFolder ? sharedFolderRights.can_delete : undefined);
+    let canRenameHere = $derived(browsingSharedFolder ? sharedFolderRights.can_create : undefined);
 
     function canShareItem(item: { effective_role?: string | null }) {
         const editingRoles = ['owner', 'editor'];
@@ -761,6 +762,7 @@
                         entries={listEntries}
                         readOnly={ownDriveReadOnly}
                         canDelete={canDeleteHere}
+                        canRename={canRenameHere}
                         canShare={canShareItem}
                         {dragOverFolderId}
                         setDragOverFolderId={(id) => dragOverFolderId = id}
@@ -783,6 +785,7 @@
                         files={visibleFiles}
                         readOnly={ownDriveReadOnly}
                         canDelete={canDeleteHere}
+                        canRename={canRenameHere}
                         canShare={canShareItem}
                         {dragOverFolderId}
                         setDragOverFolderId={(id) => dragOverFolderId = id}
