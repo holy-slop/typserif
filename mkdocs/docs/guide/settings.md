@@ -52,7 +52,12 @@ Also saved in your browser:
 
 ### Keybinds
 
-Change the keyboard shortcuts of the editor, the language server (rename, go to definition, find references) and projects (Search Everywhere, Find in Files, Replace in Files). They apply separately from the keybind mode chosen above.
+Change the keyboard shortcuts of the editor, the language server (rename, go to definition, find references) and projects (Search Everywhere, Find in Files, Replace in Files).
+
+Each keybind mode has its own shortcuts. The card opens on the mode in use; switch between **Normal**, **Vim** and **Emacs** to change the others. Their defaults leave the keys of the mode alone:
+
+- **Vim**: on Windows and Linux, bold, italic, inline code, inline math and Find move to chords on ++ctrl+k++ (++ctrl+k++ then ++b++ for bold), and Redo to ++ctrl+shift+z++, so ++ctrl+b++, ++ctrl+f++, ++ctrl+e++, ++ctrl+i++ and ++ctrl+y++ stay with Vim. On a Mac the shortcuts use ++cmd++ and stay as they are.
+- **Emacs**: Emacs keys where Emacs has one: ++ctrl+s++ finds, ++alt+"%"++ replaces, ++alt+semicolon++ comments lines, ++ctrl+slash++ undoes, ++alt+x++ opens Search Everywhere and ++alt+period++ goes to a definition. Formatting in the editor uses chords on ++ctrl+c++, such as ++ctrl+c++ then ++ctrl+b++ for bold. Shortcuts that also work outside the editor never start with ++ctrl+c++ or ++ctrl+x++, so copy and cut keep working there.
 
 1. Click the shortcut you want to change.
 2. Press the new keys. A shortcut can be:
@@ -63,7 +68,7 @@ Change the keyboard shortcuts of the editor, the language server (rename, go to 
 
 While you are in the middle of a chord, a note at the bottom of the window shows the first step. Press ++esc++ to stop.
 
-Shortcuts that clash are marked in red: two actions with the same shortcut, or a shortcut that is also the first step of another action's chord, which blocks that chord. The restore button next to a shortcut puts back its default, and **Reset keybinds** restores them all. New shortcuts apply right away.
+Shortcuts that clash are marked in red: two actions with the same shortcut, or a shortcut that is also the first step of another action's chord, which blocks that chord. The restore button next to a shortcut puts back its default, and the reset button below the list, such as **Reset Vim keybinds**, restores all shortcuts of the mode shown. New shortcuts apply right away.
 
 ## Notifications
 

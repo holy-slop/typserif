@@ -40,6 +40,8 @@ describe('key format', () => {
         assert.equal(strokeFromEvent(key('s'), { plain: true }), 's');
         assert.equal(strokeFromEvent(key('K', { ctrlKey: true, shiftKey: true })), 'Mod-Shift-k');
         assert.equal(strokeFromEvent(key('Shift', { shiftKey: true }), { plain: true }), null);
+        assert.equal(strokeFromEvent(key('%', { altKey: true, shiftKey: true })), 'Alt-%');
+        assert.equal(strokeFromEvent(key('?', { ctrlKey: true, shiftKey: true })), 'Mod-?');
         assert.equal(bareModifier(key('Control')), 'Mod');
         assert.equal(bareModifier(key('Meta')), null);
     });
