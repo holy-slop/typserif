@@ -6,22 +6,22 @@ Typserif is a community project. It is **not affiliated with, endorsed by, or su
 
 Typserif uses the open-source [Typst compiler](https://github.com/typst/typst) to turn documents into PDFs and images. Links to the Typst documentation and Typst Universe open the official Typst website.
 
-If something goes wrong in Typserif, please report it on the [Typserif issue tracker](https://github.com/SirBlobby/Typserif/issues), not to the Typst team. For questions and ideas, join the [Typserif Discord](https://discord.gg/gRsKdTYj7A).
+If something goes wrong in Typserif, please report it on the [Typserif issue tracker](https://github.com/sudotea/Typserif/issues), not to the Typst team. For questions and ideas, join the [Typserif Discord](https://discord.gg/gRsKdTYj7A).
 
 ## Who makes it
 
-Typserif is written and maintained by SirBlobby. The source code is on [GitHub](https://github.com/SirBlobby/Typserif).
+Typserif is written and maintained by SirBlobby. The source code is on [GitHub](https://github.com/sudotea/Typserif).
 
 ### Contributors
 
-| [<img src="https://github.com/nikhilweee.png?size=128" width="64" alt="Nikhil Verma"><br>Nikhil Verma](https://github.com/nikhilweee) | [<img src="https://github.com/douxev.png?size=128" width="64" alt="douxev"><br>douxev](https://github.com/douxev) | [<img src="https://github.com/oskardotglobal.png?size=128" width="64" alt="oskardotglobal"><br>oskardotglobal](https://github.com/oskardotglobal) | [<img src="https://github.com/h4ckua11.png?size=128" width="64" alt="h4ckua11"><br>h4ckua11](https://github.com/h4ckua11) | [<img src="https://github.com/mission-deny-the-mission.png?size=128" width="64" alt="mission-deny-the-mission"><br>mission-deny-the-mission](https://github.com/mission-deny-the-mission) | [<img src="https://github.com/Simsva.png?size=128" width="64" alt="Simsva"><br>Simsva](https://github.com/Simsva) |
-|:-:|:-:|:-:|:-:|:-:|:-:|
+| [<img src="https://github.com/nikhilweee.png?size=128" width="64" alt="Nikhil Verma"><br>Nikhil Verma](https://github.com/nikhilweee) | [<img src="https://github.com/douxev.png?size=128" width="64" alt="douxev"><br>douxev](https://github.com/douxev) | [<img src="https://github.com/oskardotglobal.png?size=128" width="64" alt="oskardotglobal"><br>oskardotglobal](https://github.com/oskardotglobal) | [<img src="https://github.com/h4ckua11.png?size=128" width="64" alt="h4ckua11"><br>h4ckua11](https://github.com/h4ckua11) | [<img src="https://github.com/mission-deny-the-mission.png?size=128" width="64" alt="mission-deny-the-mission"><br>mission-deny-the-mission](https://github.com/mission-deny-the-mission) | [<img src="https://github.com/Simsva.png?size=128" width="64" alt="Simsva"><br>Simsva](https://github.com/Simsva) | [<img src="https://github.com/RaoniSilvestre.png?size=128" width="64" alt="Raoni Silva"><br>Raoni Silva](https://github.com/RaoniSilvestre) |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 
 Want to help? See [Developing Typserif](development.md).
 
 ## License
 
-Typserif is released under the [Apache License 2.0](https://github.com/SirBlobby/Typserif/blob/main/LICENSE). You can use, change and share it, including for commercial use, as long as you:
+Typserif is released under the [Apache License 2.0](https://github.com/sudotea/Typserif/blob/main/LICENSE). You can use, change and share it, including for commercial use, as long as you:
 
 - include a copy of the license with any copies you share;
 - keep the existing copyright and license notices;

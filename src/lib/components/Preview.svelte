@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { Diagnostic } from '#lib/ts/preview/typst-api';
 	import { documentZoomStore } from '../ts/store';
-	import { safeSvgElement } from '#lib/ts/preview/safe-svg';
-	import { TYPING_QUIET_MS, isTyping } from '#lib/ts/editor/typing-activity';
+	import { PageRenderer, showPage, type ShownPage } from '#lib/ts/preview/page-renderer';
+	import { TYPING_PAUSE_MS, isTyping } from '#lib/ts/editor/typing-activity';
 	import { onDestroy, untrack } from 'svelte';
-	import { previewPagesStore, previewRequestStore, setZoom } from '#lib/ts/preview/preview-controls';
+	import { previewPagesStore, previewRequestStore, previewSvgsStore, setZoom } from '#lib/ts/preview/preview-controls';
 	import { currentPage, fittingZoom, scrollToPage } from '#lib/ts/preview/preview-navigation';
 	import type { Caret, PagePoint, SelectionBox } from '#lib/ts/preview/typst-api';
 	import PageMarkOverlay from './preview/PageMarkOverlay.svelte';
@@ -35,105 +35,58 @@
 		onVisiblePages?: (pages: number[]) => void;
 	} = $props();
 
-	const PX_PER_UNIT: Record<string, number> = { pt: 96 / 72, px: 1, '': 1 };
-	type PageSize = { width: number; height: number };
-	function pageSize(svg: string): PageSize | null {
-		const root = svg.slice(0, svg.indexOf('>') + 1);
-		const w = /\swidth="([\d.]+)(pt|px)?"/.exec(root);
-		const h = /\sheight="([\d.]+)(pt|px)?"/.exec(root);
-		if (!w || !h) return null;
-		const width = parseFloat(w[1]) * PX_PER_UNIT[w[2] ?? ''];
-		const height = parseFloat(h[1]) * PX_PER_UNIT[h[2] ?? ''];
-		return width > 0 && height > 0 ? { width, height } : null;
-	}
-
-	// A page is the cleaned SVG element for one raw page, or a blank page of the right size while it waits.
-	type Page = { raw: string; element: SVGSVGElement | null; size: PageSize | null };
-	const NEAR_AT_START = [1, 2, 3];
-	const rendered = new Map<string, Page>();
-	const blanks = new Map<string, Page>();
-	let shownRaw: string[] = [];
-	let nearPages = $state.raw(new Set(NEAR_AT_START));
-	let renderedCount = $state(0);
-
-	function render(raw: string): Page {
-		let page = rendered.get(raw);
-		if (!page) {
-			const element = safeSvgElement(raw);
-			page = { raw, element, size: element ? pageSize(raw) : null };
-			rendered.set(raw, page);
-		}
-		return page;
-	}
-
-	function blank(raw: string): Page {
-		let page = blanks.get(raw);
-		if (!page) {
-			page = { raw, element: null, size: pageSize(raw) };
-			blanks.set(raw, page);
-		}
-		return page;
-	}
-
-	// Rendering a page parses and cleans its SVG on the main thread. Pages near the viewport
-	// are rendered at once; pages further away keep what they showed (or stay blank) until idle time.
-	let pages = $derived.by(() => {
-		void renderedCount;
-		const result = svgs.map((raw, index) => {
-			if (rendered.has(raw) || nearPages.has(index + 1)) return render(raw);
-			const shown = rendered.get(shownRaw[index]);
-			return shown ?? blank(raw);
-		});
-		shownRaw = result.map((page) => page.raw);
-		const used = new Set([...svgs, ...shownRaw]);
-		for (const raw of rendered.keys()) if (!used.has(raw)) rendered.delete(raw);
-		for (const raw of blanks.keys()) if (!used.has(raw)) blanks.delete(raw);
-		return result;
-	});
-	let maxPageWidth = $derived(Math.max(0, ...pages.map((page) => page.size?.width ?? 0)));
-	let columnWidth = $derived(maxPageWidth > 0 ? `width: min(${maxPageWidth}px, 100%);` : '');
-
+	const NEAR_AT_START = new Set([1, 2, 3]);
 	const IDLE_BUDGET_MS = 8;
-	const requestIdle = (callback: (deadline?: IdleDeadline) => void): number =>
-		typeof requestIdleCallback === 'function' ? requestIdleCallback(callback, { timeout: 1000 }) : window.setTimeout(callback, 50);
-	const cancelIdle = (handle: number) => (typeof cancelIdleCallback === 'function' ? cancelIdleCallback(handle) : window.clearTimeout(handle));
+	const renderer = new PageRenderer();
+	let nearPages = $state.raw(NEAR_AT_START);
+	let preparedRevision = $state(0);
+	let shownPages: ShownPage[] = [];
+
+	let pages = $derived.by(() => {
+		void preparedRevision;
+		shownPages = renderer.show(svgs, (pageNumber) => nearPages.has(pageNumber), shownPages);
+		return shownPages;
+	});
+
+	function whenIdle(callback: (deadline?: IdleDeadline) => void) {
+		if (typeof requestIdleCallback === 'function') {
+			const handle = requestIdleCallback(callback, { timeout: 1000 });
+			return () => cancelIdleCallback(handle);
+		}
+		const timer = setTimeout(callback, 50);
+		return () => clearTimeout(timer);
+	}
 
 	$effect(() => {
 		void pages;
-		if (svgs.every((raw) => rendered.has(raw))) return;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		let handle: number | undefined;
-		const step = (deadline?: IdleDeadline) => {
-			handle = undefined;
+		if (renderer.hasAll(svgs)) return;
+		const rawPages = svgs;
+		let cancel = () => {};
+		const prepareRest = (deadline?: IdleDeadline) => {
 			if (isTyping()) {
-				timer = setTimeout(() => (handle = requestIdle(step)), TYPING_QUIET_MS);
+				const timer = setTimeout(() => (cancel = whenIdle(prepareRest)), TYPING_PAUSE_MS);
+				cancel = () => clearTimeout(timer);
 				return;
 			}
 			const started = performance.now();
-			const budget = () => (deadline ? deadline.timeRemaining() > 0 : performance.now() - started < IDLE_BUDGET_MS);
-			let done = 0;
-			for (const raw of svgs) {
-				if (rendered.has(raw)) continue;
-				if (done > 0 && !budget()) break;
-				render(raw);
-				done++;
-			}
-			if (done > 0) renderedCount++;
+			const hasTime = () => (deadline ? deadline.timeRemaining() > 0 : performance.now() - started < IDLE_BUDGET_MS);
+			if (renderer.prepareSome(rawPages, hasTime) > 0) preparedRevision++;
 		};
-		handle = requestIdle(step);
-		return () => {
-			clearTimeout(timer);
-			if (handle !== undefined) cancelIdle(handle);
-		};
+		cancel = whenIdle(prepareRest);
+		return () => cancel();
 	});
 
-	function showPage(page: Page) {
-		return (node: HTMLElement) => {
-			const element = page.element;
-			if (!element) node.replaceChildren();
-			else if (node.firstChild !== element) node.replaceChildren(element.isConnected ? element.cloneNode(true) : element);
-		};
-	}
+	$effect(() => {
+		previewSvgsStore.set(svgs);
+	});
+
+	let maxPageWidth = $derived(Math.max(0, ...pages.map((page) => page.size?.width ?? 0)));
+	const VIEWPORT_SIDE_PADDING = 32;
+	let viewportWidth = $state(0);
+	let columnHeight = $state(0);
+	let zoomScale = $derived($documentZoomStore / 100);
+	let availableWidth = $derived(Math.max(0, viewportWidth - VIEWPORT_SIDE_PADDING));
+	let columnWidth = $derived(maxPageWidth > 0 ? Math.min(maxPageWidth, availableWidth) : availableWidth);
 
 	const MARKER_MS = 900;
 	let viewport: HTMLDivElement;
@@ -219,7 +172,10 @@
 		});
 	});
 
-	onDestroy(() => previewPagesStore.set({ current: 0, total: 0 }));
+	onDestroy(() => {
+		previewPagesStore.set({ current: 0, total: 0 });
+		previewSvgsStore.set([]);
+	});
 
 	const DRAG_DISTANCE = 4;
 	let dragStart: { point: PagePoint; clientX: number; clientY: number } | null = null;
@@ -280,56 +236,62 @@
 
 <svelte:window onmousemove={drag} onmouseup={() => (dragStart = null)} />
 
-<div bind:this={viewport} onscroll={queuePageReport} class="relative h-full min-h-0 w-full overflow-auto bg-transparent py-8 px-4 flex flex-col items-center gap-8">
-	<div class="flex flex-col items-center gap-8 transition-transform duration-200" style="transform: scale({$documentZoomStore / 100}); transform-origin: top center; {columnWidth}">
-		{#if pages.length > 0}
-			{#each pages as page, i}
-				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-				<div
-					data-page={i + 1}
-					onmousedown={startDrag}
-					onclick={pageClick}
-					class="preview-container relative shadow-xl bg-white max-w-full lg:max-w-[95%] w-auto inline-block flex-shrink-0 transition-transform duration-200"
-					class:sized={page.size !== null}
-					class:cursor-text={onPageDrag !== undefined}
-					style={page.size ? `width: ${page.size.width}px; aspect-ratio: ${page.size.width} / ${page.size.height};` : ''}
-				>
-					<div class="page-svg" {@attach showPage(page)}></div>
-					<PageMarkOverlay {marks} page={i + 1} />
-					{#each selection as box}
-						{#if box.page === i + 1}
+<div bind:this={viewport} bind:clientWidth={viewportWidth} onscroll={queuePageReport} class="relative h-full min-h-0 w-full overflow-auto bg-transparent py-8 px-4">
+	<div class="relative mx-auto" style="width: {columnWidth * zoomScale}px; height: {columnHeight * zoomScale}px;">
+		<div bind:offsetHeight={columnHeight} class="absolute left-0 top-0 flex flex-col items-center gap-8 transition-transform duration-200" style="width: {columnWidth}px; transform: scale({zoomScale}); transform-origin: top left;">
+			{#if pages.length > 0}
+				{#each pages as page, i (page.key)}
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+					<div
+						data-page={i + 1}
+						onmousedown={startDrag}
+						onclick={pageClick}
+						class="preview-container relative shadow-xl bg-white max-w-full lg:max-w-[95%] w-auto inline-block flex-shrink-0 transition-transform duration-200"
+						class:sized={page.size !== null}
+						class:cursor-text={onPageDrag !== undefined}
+						style={page.size ? `width: ${page.size.width}px; aspect-ratio: ${page.size.width} / ${page.size.height};` : ''}
+					>
+						<div class="page-svg" {@attach showPage(page.element)}></div>
+						<PageMarkOverlay {marks} page={i + 1} />
+						{#each selection as box}
+							{#if box.page === i + 1}
+								<span
+									class="typing-selection"
+									style="left: {box.x * 100}%; top: {box.y * 100}%; width: {box.width * 100}%; height: {box.height * 100}%;"
+								></span>
+							{/if}
+						{/each}
+						{#if caret?.page === i + 1}
 							<span
-								class="typing-selection"
-								style="left: {box.x * 100}%; top: {box.y * 100}%; width: {box.width * 100}%; height: {box.height * 100}%;"
+								bind:this={caretElement}
+								class="typing-caret"
+								class:warning={caretWarning}
+								style="left: {caret.x * 100}%; top: {caret.y * 100}%; height: {caret.height * 100}%;"
 							></span>
 						{/if}
-					{/each}
-					{#if caret?.page === i + 1}
-						<span
-							bind:this={caretElement}
-							class="typing-caret"
-							class:warning={caretWarning}
-							style="left: {caret.x * 100}%; top: {caret.y * 100}%; height: {caret.height * 100}%;"
-						></span>
-					{/if}
-					{#if marker?.page === i + 1}
-						{#key marker.seq}
-							<span class="jump-marker" style="left: {marker.x * 100}%; top: {marker.y * 100}%;"></span>
-						{/key}
-					{/if}
+						{#if marker?.page === i + 1}
+							{#key marker.seq}
+								<span class="jump-marker" style="left: {marker.x * 100}%; top: {marker.y * 100}%;"></span>
+							{/key}
+						{/if}
+					</div>
+				{/each}
+			{:else}
+				<div class="text-[var(--color-ink-muted)] flex flex-col items-center justify-center h-full">
+					<p>Document is empty or compiling...</p>
 				</div>
-			{/each}
-		{:else}
-			<div class="text-[var(--color-ink-muted)] flex flex-col items-center justify-center h-full">
-				<p>Document is empty or compiling...</p>
-			</div>
-		{/if}
+			{/if}
+		</div>
 	</div>
 </div>
 
 <style>
 	.preview-container.sized {
 		content-visibility: auto;
+	}
+
+	.page-svg {
+		display: contents;
 	}
 
 	.typing-selection {

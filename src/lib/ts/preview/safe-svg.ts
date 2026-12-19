@@ -55,7 +55,6 @@ function cleanTree(root: Element) {
 	}
 }
 
-/** Parses and cleans an SVG page once, returning the element so it can be inserted without parsing it again. */
 export function safeSvgElement(markup: string): SVGSVGElement | null {
 	if (!markup || typeof DOMParser === 'undefined') return null;
 	const parsed = new DOMParser().parseFromString(markup, 'image/svg+xml');
@@ -66,6 +65,6 @@ export function safeSvgElement(markup: string): SVGSVGElement | null {
 }
 
 export function safeSvg(markup: string): string {
-	const root = safeSvgElement(markup);
-	return root ? new XMLSerializer().serializeToString(root) : '';
+	const element = safeSvgElement(markup);
+	return element ? new XMLSerializer().serializeToString(element) : '';
 }

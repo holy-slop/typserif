@@ -6,7 +6,7 @@ Contributions are welcome, whether that is a bug fix, a new feature or an improv
 
 ### Workflow
 
-1. Open an [issue](https://github.com/SirBlobby/Typserif/issues) first for anything larger than a small fix, so the approach can be agreed before you write code.
+1. Open an [issue](https://github.com/sudotea/Typserif/issues) first for anything larger than a small fix, so the approach can be agreed before you write code.
 2. Fork the repository and create a branch from `dev`.
 3. Make your change, keeping each pull request focused on one thing.
 4. Run the checks below and make sure they pass.
@@ -109,7 +109,7 @@ The development server proxies `/api`, `/pdf` and `/yjs` to the Rust server on `
 1. Install system dependencies, for example `sudo apt-get install pkg-config libssl-dev lld` on Ubuntu. The server links with `lld` on Linux, set in `server/.cargo/config.toml`.
 2. Install [tinymist](https://github.com/Myriad-Dreamin/tinymist) and make sure it is on your `PATH`. The server uses it for language server features.
 3. Install `git` and make sure it is on your `PATH`. The server uses it for [Git sync](guide/git.md) with servers other than GitHub and GitLab.
-4. Export the environment variables from [Settings reference](self-hosting/configuration.md).
+4. Copy `server/.env.example` to `server/.env` and adjust it. It uses SQLite at `server/data/typserif.db`.
 5. Run the server:
 
     ```bash

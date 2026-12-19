@@ -9,7 +9,7 @@
     No. Everything is saved automatically every few seconds. Pressing ++ctrl+s++ saves a named point in the [version history](guide/collaboration.md#version-history) that you can go back to.
 
 ??? question "Can I write LaTeX?"
-    Yes. Pick **LaTeX** as the language when you create a document or project. It is compiled by a real TeX engine, so packages, `\input` and BibTeX bibliographies work. Shell escape and Biber do not. See [LaTeX documents](guide/latex.md). If the LaTeX choices are missing, your administrator has [turned LaTeX off](admin/latex.md).
+    Yes. Pick **LaTeX** as the language when you create a document or project. It is compiled by a real TeX engine, so packages, `\input` and BibTeX bibliographies work. Shell escape and Biber do not. See [LaTeX documents](guide/latex.md). LaTeX is off by default, so if the LaTeX choices are missing, ask your administrator to [turn it on](admin/latex.md).
 
 ??? question "How do I find text inside my documents?"
     Type `doc:` followed by the phrase in the search bar and press ++enter++. See [Searching](guide/drive.md#searching).
@@ -73,10 +73,10 @@
 ## About the project
 
 ??? question "Is Typserif made by the Typst team?"
-    No. Typserif is a community project and is not affiliated with, endorsed by, or supported by the official Typst project. Please report problems on the [Typserif issue tracker](https://github.com/SirBlobby/Typserif/issues). See [About and disclaimer](about.md).
+    No. Typserif is a community project and is not affiliated with, endorsed by, or supported by the official Typst project. Please report problems on the [Typserif issue tracker](https://github.com/sudotea/Typserif/issues). See [About and disclaimer](about.md).
 
 ??? question "Where can I ask questions or talk to other users?"
-    Join the [Typserif Discord](https://discord.gg/gRsKdTYj7A). Report bugs on the [Typserif issue tracker](https://github.com/SirBlobby/Typserif/issues).
+    Join the [Typserif Discord](https://discord.gg/gRsKdTYj7A). Report bugs on the [Typserif issue tracker](https://github.com/sudotea/Typserif/issues).
 
 ??? question "Is it free?"
     Yes. Typserif is open source under the Apache License 2.0.

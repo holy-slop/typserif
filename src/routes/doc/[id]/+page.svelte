@@ -143,10 +143,10 @@
 
 	function updateDrafts() {
 		if (!live || !text || !doc || !canEdit) return;
-		if (!draftsActive && !$suggestingModeStore && $slashSessionStore?.trigger !== 'typed') return;
-		const preview = previewText({ doc, text, awareness: provider?.awareness });
-		draftsActive = preview !== text.toString();
-		live.setDrafts(draftsActive ? { [DRAFT_KEY]: preview } : null);
+		const changesPreview = $suggestingModeStore || $slashSessionStore?.trigger === 'typed';
+		const preview = changesPreview ? previewText({ doc, text, awareness: provider?.awareness }) : null;
+		draftsActive = preview !== null && preview !== text.toString();
+		live.setDrafts(draftsActive && preview !== null ? { [DRAFT_KEY]: preview } : null);
 	}
 
 	$effect(() => {

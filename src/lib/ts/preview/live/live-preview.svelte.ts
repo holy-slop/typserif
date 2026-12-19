@@ -1,10 +1,12 @@
 import type { Caret, ClickSearch, ClickTarget, Diagnostic, DocumentStats, MarkPosition, MarkRequest, PagePoint, PreviewPages, SelectionBox, SpeakerNote } from '../typst-api';
 import { loadCachedPreview, saveCachedPreview } from '../cache';
-import { TYPING_QUIET_MS, msSinceTyping } from '../../editor/typing-activity';
+import { UpdateHold } from './update-hold';
 
 export type LiveTarget = { kind: 'document' | 'project'; id: string };
 
 export type PreviewDrafts = Record<string, string>;
+
+export type LivePreviewOptions = { holdWhileTyping?: () => boolean };
 
 type UpdateMessage = {
 	type: 'update';
@@ -37,24 +39,7 @@ const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 30000;
 const REPLY_TIMEOUT_MS = 10000;
 const CACHE_SAVE_DELAY_MS = 2000;
-/** While the user types, the shown preview catches up at least this often. */
-const MAX_HOLD_MS = 1000;
-
-type Shown = {
-	svgs: string[];
-	errors: Diagnostic[];
-	stats: DocumentStats | null;
-	notes: (SpeakerNote | null)[];
-	caret: Caret | null;
-	selection: SelectionBox[];
-	entrypoint: string;
-	version: number;
-};
-
-export type LivePreviewOptions = {
-	/** Whether updates may wait for a pause in typing; off when the preview itself is being typed in. */
-	holdWhileTyping?: () => boolean;
-};
+const DRAFTS_DELAY_MS = 150;
 
 function socketUrl(target: LiveTarget) {
 	const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -74,9 +59,6 @@ export class LivePreview {
 	connected = $state(false);
 
 	private hashes: string[] = [];
-	private received: Shown = { svgs: [], errors: [], stats: null, notes: [], caret: null, selection: [], entrypoint: '', version: 0 };
-	private stagedAt: number | null = null;
-	private commitTimer: ReturnType<typeof setTimeout> | undefined;
 	private held = new Map<string, string>();
 	private socket: WebSocket | null = null;
 	private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -86,6 +68,12 @@ export class LivePreview {
 	private nextSeq = 0;
 	private replies = new Map<number, (message: ReplyMessage | null) => void>();
 	private drafts: string | null = null;
+	private draftFiles: PreviewDrafts | null = null;
+	private draftsTimer: ReturnType<typeof setTimeout> | undefined;
+	private pageUpdates = new UpdateHold<UpdateMessage | MoreMessage>(
+		() => this.options.holdWhileTyping?.() ?? false,
+		(message) => (message.type === 'update' ? this.applyUpdate(message) : this.applyMore(message))
+	);
 	private viewport: number[] = [];
 	private cursor: CursorPosition | null = null;
 	private marks = '[]';
@@ -104,7 +92,8 @@ export class LivePreview {
 	close() {
 		this.closed = true;
 		clearTimeout(this.retryTimer);
-		clearTimeout(this.commitTimer);
+		clearTimeout(this.draftsTimer);
+		this.pageUpdates.stop();
 		document.removeEventListener('visibilitychange', this.saveWhenHidden);
 		if (this.cacheTimer) this.saveCache();
 		this.socket?.close(1000);
@@ -113,7 +102,7 @@ export class LivePreview {
 	}
 
 	pages(): PreviewPages {
-		return { svgs: this.received.svgs, hashes: this.hashes };
+		return { svgs: this.svgs, hashes: this.hashes };
 	}
 
 	setViewport(pages: number[]) {
@@ -125,8 +114,17 @@ export class LivePreview {
 	setDrafts(files: PreviewDrafts | null) {
 		const serialized = files && Object.keys(files).length > 0 ? JSON.stringify(files) : null;
 		if (serialized === this.drafts) return;
+		const startingOrStopping = (serialized === null) !== (this.drafts === null);
 		this.drafts = serialized;
-		this.send({ type: 'drafts', files: serialized ? files : null });
+		this.draftFiles = serialized ? files : null;
+		clearTimeout(this.draftsTimer);
+		if (startingOrStopping) this.sendDrafts();
+		else this.draftsTimer = setTimeout(() => this.sendDrafts(), DRAFTS_DELAY_MS);
+	}
+
+	private sendDrafts() {
+		this.draftsTimer = undefined;
+		this.send({ type: 'drafts', files: this.draftFiles });
 	}
 
 	refresh() {
@@ -134,7 +132,7 @@ export class LivePreview {
 	}
 
 	async jump(path: string | undefined, offset: number): Promise<PagePoint[]> {
-		this.commit();
+		this.pageUpdates.release();
 		const reply = await this.request({ type: 'jump', path, offset });
 		return reply?.type === 'jump' ? reply.positions : [];
 	}
@@ -161,7 +159,7 @@ export class LivePreview {
 	}
 
 	async click({ page, x, y }: PagePoint, search?: ClickSearch): Promise<ClickTarget | null> {
-		this.commit();
+		this.pageUpdates.release();
 		const reply = await this.request({ type: 'click', page, x, y, search });
 		return reply?.type === 'click' ? reply.target : null;
 	}
@@ -174,7 +172,7 @@ export class LivePreview {
 			this.retryDelay = RETRY_MIN_MS;
 			if (this.held.size > 0) this.send({ type: 'known', hashes: [...this.held.keys()] });
 			if (this.viewport.length > 0) this.send({ type: 'viewport', pages: this.viewport });
-			if (this.drafts) this.send({ type: 'drafts', files: JSON.parse(this.drafts) });
+			if (this.draftFiles) this.send({ type: 'drafts', files: this.draftFiles });
 			if (this.cursor) this.send({ type: 'cursor', ...this.cursor, edited: false });
 			if (this.marks !== '[]') this.send({ type: 'marks', marks: JSON.parse(this.marks) });
 		};
@@ -227,13 +225,8 @@ export class LivePreview {
 		} catch {
 			return;
 		}
-		if (message.type === 'update') this.applyUpdate(message);
-		else if (message.type === 'more') this.applyMore(message);
-		else if (message.type === 'caret') {
-			this.received.caret = message.caret;
-			this.received.selection = message.selection;
-			this.showCaret(message);
-		}
+		if (message.type === 'update' || message.type === 'more') this.pageUpdates.add(message);
+		else if (message.type === 'caret') this.showCaret(message);
 		else if (message.type === 'marks') this.markPositions = this.marks === '[]' ? [] : message.marks;
 		else this.answer(message.seq, message);
 	}
@@ -244,67 +237,26 @@ export class LivePreview {
 	}
 
 	private applyUpdate(message: UpdateMessage) {
-		const received = this.received;
-		received.version = message.version;
-		received.entrypoint = message.entrypoint;
-		if (message.stats) received.stats = message.stats;
-		if (message.notes) received.notes = message.notes;
-		received.errors = message.errors;
-		received.caret = this.cursor ? message.caret : null;
-		received.selection = this.cursor ? message.selection : [];
+		this.version = message.version;
+		this.entrypoint = message.entrypoint;
+		if (message.stats) this.stats = message.stats;
+		if (message.notes) this.notes = message.notes;
+		this.errors = message.errors;
+		this.showCaret(message);
 		if (message.hashes) {
 			this.receivedPages = true;
 			this.assemble(message.hashes, message.pages);
 		}
-		this.stage();
 	}
 
 	private applyMore(message: MoreMessage) {
-		if (message.version !== this.received.version) return;
+		if (message.version !== this.version) return;
 		this.assemble(this.hashes, message.pages);
-		this.stage();
-	}
-
-	/**
-	 * Updates arrive after every compile. Showing each one re-renders pages on the main
-	 * thread, which competes with typing, so while the user types the shown state waits
-	 * for a pause (or MAX_HOLD_MS) and then catches up in one go.
-	 */
-	private stage() {
-		this.stagedAt ??= performance.now();
-		this.planCommit();
-	}
-
-	private planCommit = () => {
-		clearTimeout(this.commitTimer);
-		this.commitTimer = undefined;
-		if (this.stagedAt === null) return;
-		const holding = this.svgs.length > 0 && (this.options.holdWhileTyping?.() ?? true);
-		const untilQuiet = holding ? TYPING_QUIET_MS - msSinceTyping() : 0;
-		const untilMax = MAX_HOLD_MS - (performance.now() - this.stagedAt);
-		const wait = Math.min(untilQuiet, untilMax);
-		if (wait <= 0) this.commit();
-		else this.commitTimer = setTimeout(this.planCommit, wait);
-	};
-
-	private commit() {
-		clearTimeout(this.commitTimer);
-		this.commitTimer = undefined;
-		if (this.stagedAt === null) return;
-		this.stagedAt = null;
-		const received = this.received;
-		this.version = received.version;
-		this.entrypoint = received.entrypoint;
-		if (this.stats !== received.stats) this.stats = received.stats;
-		if (this.notes !== received.notes) this.notes = received.notes;
-		if (this.errors !== received.errors) this.errors = received.errors;
-		if (this.svgs !== received.svgs) this.svgs = received.svgs;
-		this.showCaret(received);
 	}
 
 	private assemble(hashes: string[], incoming: Record<string, string>) {
 		for (const [hash, svg] of Object.entries(incoming)) this.held.set(hash, svg);
-		const previous = this.received.svgs;
+		const previous = this.svgs;
 		const svgs = hashes.map((hash, index) => this.held.get(hash) ?? previous[index] ?? '');
 		const kept = new Map<string, string>();
 		for (const hash of hashes) {
@@ -313,7 +265,7 @@ export class LivePreview {
 		}
 		this.held = kept;
 		this.hashes = hashes;
-		this.received.svgs = svgs;
+		this.svgs = svgs;
 		this.scheduleCacheSave();
 	}
 
@@ -323,7 +275,6 @@ export class LivePreview {
 		if (!cached || this.receivedPages || this.closed) return;
 		cached.hashes.forEach((hash, index) => this.held.set(hash, cached.svgs[index]));
 		this.hashes = cached.hashes;
-		this.received.svgs = cached.svgs;
 		this.svgs = cached.svgs;
 		this.send({ type: 'known', hashes: cached.hashes });
 	}
@@ -341,8 +292,7 @@ export class LivePreview {
 	private saveCache() {
 		clearTimeout(this.cacheTimer);
 		this.cacheTimer = undefined;
-		if (!this.cacheOwner || this.hashes.length === 0 || this.hashes.length !== this.received.svgs.length) return;
-		if (!this.hashes.every((hash) => this.held.has(hash))) return;
+		if (!this.cacheOwner || this.hashes.length === 0 || this.hashes.length !== this.svgs.length) return;
 		saveCachedPreview(this.cacheOwner, this.cacheKey(), this.pages());
 	}
 

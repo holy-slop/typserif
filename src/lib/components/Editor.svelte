@@ -3,6 +3,7 @@
 	import { EditorState, Compartment, Transaction, type Extension } from '@codemirror/state';
 	import { EditorView, keymap } from '@codemirror/view';
 	import { tooltipsInWorkArea } from '#lib/ts/editor/tooltip-space';
+	import { noteTyping } from '#lib/ts/editor/typing-activity';
 	import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 	import { autocompletion, snippetCompletion, type CompletionContext } from '@codemirror/autocomplete';
 	import { loadSnippets, snippetCompletions } from '#lib/ts/editor/snippets';
@@ -30,7 +31,6 @@
 	import { isSlashPaletteOpen, slashCommands } from '#lib/ts/editor/slash/slash-extension';
 	import { isSourceHidden } from '#lib/ts/preview/live/hidden-source';
 	import { latexPackageLoader } from '#lib/ts/editor/latex-packages';
-	import { noteTyping } from '#lib/ts/editor/typing-activity';
 
 	const typstTagStyles: ExtraTagStyles = (colors) => [
 		{ tag: [typstTags.interpolated, typstTags.listMarker], color: colors.keyword },
@@ -167,7 +167,7 @@
 	];
 
 	const typingActivity = EditorView.updateListener.of((update) => {
-		if (update.transactions.some((tr) => tr.docChanged && tr.annotation(Transaction.userEvent) !== undefined)) noteTyping();
+		if (update.transactions.some((transaction) => transaction.docChanged && transaction.annotation(Transaction.userEvent) !== undefined)) noteTyping();
 	});
 
 	function lspCompletions(context: CompletionContext) {

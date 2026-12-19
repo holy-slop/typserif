@@ -1,17 +1,15 @@
-/** How long after the last keystroke the user counts as no longer typing. */
-export const TYPING_QUIET_MS = 300;
+export const TYPING_PAUSE_MS = 300;
 
-let lastEdit = -Infinity;
+let lastLocalEdit = -Infinity;
 
-/** Called for local edits (not remote collaborator changes) so preview work can wait for a pause. */
 export function noteTyping() {
-	lastEdit = performance.now();
+	lastLocalEdit = performance.now();
 }
 
 export function msSinceTyping() {
-	return performance.now() - lastEdit;
+	return performance.now() - lastLocalEdit;
 }
 
 export function isTyping() {
-	return msSinceTyping() < TYPING_QUIET_MS;
+	return msSinceTyping() < TYPING_PAUSE_MS;
 }
