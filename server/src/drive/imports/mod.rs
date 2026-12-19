@@ -12,7 +12,7 @@ use crate::drive::models::Project;
 use crate::drive::projects::zip_import::handlers::create_project;
 use crate::drive::projects::zip_import::policy::load_policy;
 use crate::drive::projects::zip_import::{project_name, stored_files, ArchiveFile};
-use crate::sharing::access::require_owned_folder;
+use crate::sharing::access::owner_for_new_item;
 use crate::AppState;
 
 type ApiError = (StatusCode, String);
@@ -68,7 +68,7 @@ pub async fn import_as_project(State(state): State<AppState>, jar: SignedCookieJ
         .map(|cookie| cookie.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
     let upload = read_upload(multipart).await?;
-    require_owned_folder(&state, &upload.folder_id, &user_id).await?;
+    let owner_id = owner_for_new_item(&state, &upload.folder_id, &user_id).await?;
     crate::integrations::virus_scan::check(&upload.bytes, &upload.file_name).await?;
 
     let lower = upload.file_name.to_lowercase();
@@ -86,9 +86,9 @@ pub async fn import_as_project(State(state): State<AppState>, jar: SignedCookieJ
 
     let stored = stored_files(files);
     let total_bytes: i64 = stored.iter().map(|file| file.content.len() as i64).sum();
-    crate::accounts::storage::ensure_room(&state, &user_id, total_bytes).await?;
+    crate::accounts::storage::ensure_room(&state, &owner_id, total_bytes).await?;
     let name = project_name(Some(upload.file_name.trim_end_matches(".docx").trim_end_matches(".DOCX")));
-    let project_id = create_project(&state, &user_id, &upload.folder_id, &name, &entrypoint, stored).await?;
+    let project_id = create_project(&state, &owner_id, &upload.folder_id, &name, &entrypoint, stored).await?;
     let project = sqlx::query_as::<_, Project>(sql(
         "SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1",
     ))
@@ -96,7 +96,7 @@ pub async fn import_as_project(State(state): State<AppState>, jar: SignedCookieJ
     .fetch_one(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?;
-    notify_devices(&state, &user_id, DeviceEvent::structure()).await;
+    notify_devices(&state, &owner_id, DeviceEvent::structure()).await;
     Ok(Json(project))
 }
 

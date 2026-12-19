@@ -31,6 +31,8 @@ pub const TABLES: &[Table] = &[
             required_reference("user_id", "users", "TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE"),
             plain("role", "TEXT NOT NULL"),
             created_at("created_at"),
+            flag("can_create"),
+            flag("can_delete"),
         ],
         constraints: &["UNIQUE (folder_id, user_id)"],
     },

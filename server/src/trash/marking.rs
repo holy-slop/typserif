@@ -27,6 +27,36 @@ async fn live_item(state: &AppState, kind: TrashKind, item_id: &str, owner_id: &
     Ok(row.map(|(name, folder_id)| LiveItem { name, folder_id }))
 }
 
+/// The owner and the parent folder of a live item, whoever owns it.
+async fn owner_and_parent(state: &AppState, kind: TrashKind, item_id: &str) -> Result<Option<(String, Option<String>)>, ApiError> {
+    let query = match kind {
+        TrashKind::Document => sql("SELECT owner_id, folder_id FROM documents WHERE id = $1 AND deleted_at IS NULL"),
+        TrashKind::Project => sql("SELECT owner_id, folder_id FROM projects WHERE id = $1 AND deleted_at IS NULL"),
+        TrashKind::File => sql("SELECT owner_id, folder_id FROM files WHERE id = $1 AND deleted_at IS NULL"),
+        TrashKind::Folder => sql("SELECT owner_id, parent_id FROM folders WHERE id = $1 AND deleted_at IS NULL"),
+    };
+    sqlx::query_as::<_, (String, Option<String>)>(query).bind(item_id).fetch_optional(&state.db).await.map_err(internal_error)
+}
+
+/// Moves an item to its owner's trash for `user_id`: the owner, or someone whose share of the item's folder lets them delete
+/// there. Returns the owner, whose trash now holds the item.
+pub async fn move_to_trash_as(state: &AppState, kind: TrashKind, item_id: &str, user_id: &str, deleted_by: &str) -> Result<String, ApiError> {
+    let not_found = || (StatusCode::NOT_FOUND, "Item not found or unauthorized".to_string());
+    let (owner_id, parent_id) = owner_and_parent(state, kind, item_id).await?.ok_or_else(not_found)?;
+    if owner_id != user_id {
+        let parent_id = parent_id.ok_or_else(not_found)?;
+        let access = crate::sharing::access::folder_access(state, &parent_id, user_id).await.ok_or_else(not_found)?;
+        if access.owner_id != owner_id {
+            return Err(not_found());
+        }
+        if !access.can_delete {
+            return Err((StatusCode::FORBIDDEN, "You can't delete items in this folder".to_string()));
+        }
+    }
+    move_to_trash(state, kind, item_id, &owner_id, deleted_by).await?;
+    Ok(owner_id)
+}
+
 async fn live_folder_tree(state: &AppState, folder_id: &str) -> Result<Vec<String>, ApiError> {
     let rows = sqlx::query_as::<_, (String,)>(sql(
         "WITH RECURSIVE tree(id) AS ( \

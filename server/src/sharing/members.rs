@@ -57,6 +57,14 @@ impl ShareKind {
         }
     }
 
+    /// The folder-share rights as `can_create, can_delete` columns of the collaborator table `c`; other shares have none.
+    fn rights_columns(self) -> &'static str {
+        match self {
+            Self::Folder => "CAST(c.can_create AS BIGINT) AS can_create, CAST(c.can_delete AS BIGINT) AS can_delete",
+            Self::Document | Self::Project => "CAST(0 AS BIGINT) AS can_create, CAST(0 AS BIGINT) AS can_delete",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Document => "document",
@@ -149,9 +157,10 @@ async fn list(state: &AppState, kind: ShareKind, item_id: &str, user_id: &str) -
     }
 
     let statement = format!(
-        "SELECT c.id, c.user_id, u.username, u.email, c.role, c.created_at \
+        "SELECT c.id, c.user_id, u.username, u.email, c.role, c.created_at, {} \
          FROM {} c INNER JOIN users u ON u.id = c.user_id \
          WHERE c.{} = $1 ORDER BY c.created_at ASC",
+        kind.rights_columns(),
         kind.collaborator_table(),
         kind.item_column()
     );
@@ -183,27 +192,43 @@ async fn invite(
         return Err((StatusCode::BAD_REQUEST, format!("You already own this {}", kind.label())));
     }
 
-    let upsert = format!(
-        "INSERT INTO {table} (id, {column}, user_id, role) VALUES ($1, $2, $3, $4) \
-         ON CONFLICT ({column}, user_id) DO UPDATE SET role = excluded.role",
-        table = kind.collaborator_table(),
-        column = kind.item_column()
-    );
-    sqlx::query(sql_owned(upsert))
-        .bind(Uuid::new_v4().to_string())
+    let current_role = format!("SELECT role FROM {} WHERE {} = $1 AND user_id = $2", kind.collaborator_table(), kind.item_column());
+    let current_role = sqlx::query_as::<_, (String,)>(sql_owned(current_role))
         .bind(item_id)
         .bind(&invited_user_id)
-        .bind(&payload.role)
-        .execute(&state.db)
+        .fetch_optional(&state.db)
         .await
-        .map_err(internal_error)?;
+        .map_err(internal_error)?
+        .map(|(role,)| role);
+
+    let upsert = if kind == ShareKind::Folder {
+        "INSERT INTO folder_collaborators (id, folder_id, user_id, role, can_create, can_delete) VALUES ($1, $2, $3, $4, $5, $6) \
+         ON CONFLICT (folder_id, user_id) DO UPDATE SET role = excluded.role, can_create = excluded.can_create, can_delete = excluded.can_delete"
+            .to_string()
+    } else {
+        format!(
+            "INSERT INTO {table} (id, {column}, user_id, role) VALUES ($1, $2, $3, $4) \
+             ON CONFLICT ({column}, user_id) DO UPDATE SET role = excluded.role",
+            table = kind.collaborator_table(),
+            column = kind.item_column()
+        )
+    };
+    let editor = payload.role == "editor";
+    let mut query = sqlx::query(sql_owned(upsert)).bind(Uuid::new_v4().to_string()).bind(item_id).bind(&invited_user_id).bind(&payload.role);
+    if kind == ShareKind::Folder {
+        query = query.bind(i64::from(editor && payload.can_create)).bind(i64::from(editor && payload.can_delete));
+    }
+    query.execute(&state.db).await.map_err(internal_error)?;
 
     revalidate(state, kind, item_id, &owner_id).await;
-    crate::sharing::notifications::item_shared(state, kind, item_id, inviter_id, &invited_user_id, &payload.role);
+    if current_role.as_deref() != Some(payload.role.as_str()) {
+        crate::sharing::notifications::item_shared(state, kind, item_id, inviter_id, &invited_user_id, &payload.role);
+    }
 
     let lookup = format!(
-        "SELECT c.id, c.user_id, u.username, u.email, c.role, c.created_at \
+        "SELECT c.id, c.user_id, u.username, u.email, c.role, c.created_at, {} \
          FROM {} c INNER JOIN users u ON u.id = c.user_id WHERE c.{} = $1 AND c.user_id = $2",
+        kind.rights_columns(),
         kind.collaborator_table(),
         kind.item_column()
     );

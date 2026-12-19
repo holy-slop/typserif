@@ -8,7 +8,7 @@
     import SelectCheckbox from './SelectCheckbox.svelte';
     import type { ItemSelection } from '#lib/ts/drive/selection.svelte';
 
-    let { folder, dragOverFolderId, navigateToFolder, handleDrop, deleteFolder, setDragOverFolderId, activeMenu, setActiveMenu, shareFolder = undefined, openInfo = undefined, openRename = undefined, changeColor = undefined, readOnly = false, canShare = false, selection = undefined }: {
+    let { folder, dragOverFolderId, navigateToFolder, handleDrop, deleteFolder, setDragOverFolderId, activeMenu, setActiveMenu, shareFolder = undefined, openInfo = undefined, openRename = undefined, changeColor = undefined, readOnly = false, canDelete = undefined, canShare = false, selection = undefined }: {
         folder: any;
         dragOverFolderId: string | null;
         navigateToFolder: (folder: any) => void;
@@ -22,6 +22,7 @@
         openRename?: (id: string, name: string, type: 'folder') => void;
         changeColor?: (folder: any, color: string | null) => void;
         readOnly?: boolean;
+        canDelete?: boolean;
         canShare?: boolean;
         selection?: ItemSelection;
     } = $props();
@@ -123,6 +124,8 @@
                             <FolderColorPicker color={folder.color} onchange={(color) => changeColor(folder, color)} />
                         </div>
                     {/if}
+                {/if}
+                {#if canDelete ?? !readOnly}
                     <div class="h-px bg-[var(--color-line)] my-1"></div>
                     <button role="menuitem" onclick={(e) => runAction(e, () => deleteFolder(folder.id, folder.name))} class="w-full text-left px-4 py-2 text-sm text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 flex items-center gap-2">
                         <Icon icon="mdi:trash-can-outline" class="text-lg" />

@@ -8,7 +8,7 @@
     import ExportMenuItems from './ExportMenuItems.svelte';
     import type { ItemSelection } from '#lib/ts/drive/selection.svelte';
 
-    let { doc, activeMenu, setActiveMenu, openInfo, openRename, shareItem, deleteDoc, duplicateDoc = undefined, readOnly = false, canShare = false, selection = undefined }: {
+    let { doc, activeMenu, setActiveMenu, openInfo, openRename, shareItem, deleteDoc, duplicateDoc = undefined, readOnly = false, canDelete = undefined, canShare = false, selection = undefined }: {
         doc: any;
         activeMenu: string | null;
         setActiveMenu: (id: string | null) => void;
@@ -18,6 +18,7 @@
         deleteDoc: (id: string, name: string) => void;
         duplicateDoc?: (id: string) => void;
         readOnly?: boolean;
+        canDelete?: boolean;
         canShare?: boolean;
         selection?: ItemSelection;
     } = $props();
@@ -121,6 +122,8 @@
                             Duplicate
                         </button>
                         {/if}
+                        {/if}
+                        {#if canDelete ?? !readOnly}
                         <div class="h-px bg-[var(--color-line)] my-1"></div>
                         <button onclick={(e) => { e.stopPropagation(); deleteDoc(doc.id, doc.title); }} class="w-full text-left px-4 py-2 text-sm text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 flex items-center gap-2">
                             <Icon icon="mdi:trash-can-outline" class="text-lg" />

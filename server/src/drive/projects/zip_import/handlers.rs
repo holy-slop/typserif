@@ -9,7 +9,7 @@ use super::{archive, declared_entrypoint, entrypoint, project_name, stored_files
 use crate::db::sql;
 use crate::desktop::devices::{notify_devices, DeviceEvent};
 use crate::drive::models::Project;
-use crate::sharing::access::require_owned_folder;
+use crate::sharing::access::owner_for_new_item;
 use crate::AppState;
 
 struct Upload {
@@ -85,7 +85,7 @@ pub async fn import_zip(State(state): State<AppState>, jar: SignedCookieJar, mul
         return Err((StatusCode::FORBIDDEN, "ZIP import is turned off on this server".to_string()));
     }
     let mut upload = read_upload(multipart).await?;
-    require_owned_folder(&state, &upload.folder_id, &user_id).await?;
+    let owner_id = owner_for_new_item(&state, &upload.folder_id, &user_id).await?;
 
     let bytes = std::mem::take(&mut upload.bytes);
     crate::integrations::virus_scan::check(&bytes, "The ZIP file").await?;
@@ -99,15 +99,15 @@ pub async fn import_zip(State(state): State<AppState>, jar: SignedCookieJar, mul
     }
 
     let total_bytes: i64 = stored.iter().map(|file| file.content.len() as i64).sum();
-    crate::accounts::storage::ensure_room(&state, &user_id, total_bytes).await?;
+    crate::accounts::storage::ensure_room(&state, &owner_id, total_bytes).await?;
     let entrypoint = entrypoint(declared, &stored);
-    let project_id = insert_project(&state, &user_id, &upload, &entrypoint, stored).await?;
+    let project_id = insert_project(&state, &owner_id, &upload, &entrypoint, stored).await?;
 
     let project = sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1"))
         .bind(&project_id)
         .fetch_one(&state.db)
         .await
         .map_err(crate::http::server_errors::hidden)?;
-    notify_devices(&state, &user_id, DeviceEvent::structure()).await;
+    notify_devices(&state, &owner_id, DeviceEvent::structure()).await;
     Ok(Json(project))
 }

@@ -16,6 +16,7 @@
     let {
         entries,
         readOnly = false,
+        canDelete = undefined,
         canShare = () => false,
         dragOverFolderId,
         setDragOverFolderId,
@@ -32,6 +33,7 @@
     }: {
         entries: DriveEntry[];
         readOnly?: boolean;
+        canDelete?: boolean;
         canShare?: (item: any) => boolean;
         dragOverFolderId: string | null;
         setDragOverFolderId: (id: string | null) => void;
@@ -218,6 +220,8 @@
                             <Icon icon="mdi:content-copy" class="text-base" />
                         </button>
                     {/if}
+                {/if}
+                {#if canDelete ?? !readOnly}
                     <button
                         onclick={(e) => { e.stopPropagation(); onDelete(entry.item.id, itemName(entry.item), renameType(entry)); }}
                         title="Delete"

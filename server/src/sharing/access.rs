@@ -75,33 +75,58 @@ pub fn forbidden() -> (StatusCode, String) {
     (StatusCode::FORBIDDEN, "You do not have access to this item".to_string())
 }
 
-pub async fn folder_role(state: &AppState, folder_id: &str, user_id: &Option<String>) -> Option<AccessRole> {
-    let uid = user_id.as_ref()?;
-    let ancestors = sqlx::query_as::<_, (String, Option<String>)>(
+/// A user's access to a folder and the items directly inside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderAccess {
+    pub owner_id: String,
+    pub role: AccessRole,
+    /// Whether the user may add documents, drawings, projects, files and folders, which then belong to the folder's owner.
+    pub can_create: bool,
+    /// Whether the user may move items of the folder's owner from this folder to the owner's trash.
+    pub can_delete: bool,
+}
+
+type FolderShareRow = (String, Option<String>, Option<i64>, Option<i64>);
+
+/// The folder's owner gets everything. Others get the strongest of their team role and the folder shares on the folder and
+/// its ancestors. Shares can only let editors create and delete; team roles never do.
+pub async fn folder_access(state: &AppState, folder_id: &str, user_id: &str) -> Option<FolderAccess> {
+    let ancestors = sqlx::query_as::<_, FolderShareRow>(
         sql("WITH RECURSIVE ancestors(id, parent_id, owner_id) AS ( \
              SELECT id, parent_id, owner_id FROM folders WHERE id = $1 AND deleted_at IS NULL \
              UNION ALL SELECT f.id, f.parent_id, f.owner_id FROM folders f \
              INNER JOIN ancestors a ON f.id = a.parent_id AND f.owner_id = a.owner_id \
-         ) SELECT a.owner_id, c.role FROM ancestors a \
+         ) SELECT a.owner_id, c.role, CAST(c.can_create AS BIGINT), CAST(c.can_delete AS BIGINT) FROM ancestors a \
          LEFT JOIN folder_collaborators c ON c.folder_id = a.id AND c.user_id = $2")
     )
     .bind(folder_id)
-    .bind(uid)
+    .bind(user_id)
     .fetch_all(&state.db)
     .await
     .ok()?;
 
-    if ancestors.iter().any(|(owner_id, _)| owner_id == uid) {
-        return Some(AccessRole::Owner);
+    let owner_id = ancestors.first()?.0.clone();
+    if owner_id == user_id {
+        return Some(FolderAccess { owner_id, role: AccessRole::Owner, can_create: true, can_delete: true });
     }
-    let team_role = match ancestors.first() {
-        Some((owner_id, _)) => crate::teams::content_role(state, owner_id, uid).await,
-        None => None,
-    };
-    ancestors
-        .iter()
-        .filter_map(|(_, role)| role.as_deref().and_then(AccessRole::from_share_role))
-        .fold(team_role, |best, role| strongest_role(best, Some(role)))
+    let mut access = FolderAccess { role: AccessRole::Viewer, can_create: false, can_delete: false, owner_id };
+    let mut role = crate::teams::content_role(state, &access.owner_id, user_id).await;
+    for (_, share_role, can_create, can_delete) in &ancestors {
+        let Some(share_role) = share_role.as_deref().and_then(AccessRole::from_share_role) else {
+            continue;
+        };
+        role = strongest_role(role, Some(share_role));
+        if share_role.can_edit() {
+            access.can_create |= can_create.unwrap_or(0) != 0;
+            access.can_delete |= can_delete.unwrap_or(0) != 0;
+        }
+    }
+    access.role = role?;
+    Some(access)
+}
+
+pub async fn folder_role(state: &AppState, folder_id: &str, user_id: &Option<String>) -> Option<AccessRole> {
+    folder_access(state, folder_id, user_id.as_deref()?).await.map(|access| access.role)
 }
 
 pub async fn folder_owner(state: &AppState, folder_id: &str) -> Option<String> {
@@ -142,6 +167,19 @@ pub async fn require_owned_folder(
         Ok(())
     } else {
         Err((StatusCode::NOT_FOUND, "Folder not found".to_string()))
+    }
+}
+
+/// The account that owns an item created in `folder_id` by `user_id`: the user in their own folders and at the top level,
+/// the folder's owner when a folder share lets the user create there.
+pub async fn owner_for_new_item(state: &AppState, folder_id: &Option<String>, user_id: &str) -> Result<String, (StatusCode, String)> {
+    let Some(folder_id) = folder_id.as_deref().filter(|id| !id.is_empty()) else {
+        return Ok(user_id.to_string());
+    };
+    match folder_access(state, folder_id, user_id).await {
+        Some(access) if access.owner_id == user_id || access.can_create => Ok(access.owner_id),
+        Some(_) => Err((StatusCode::FORBIDDEN, "You can't add items to this folder".to_string())),
+        None => Err((StatusCode::NOT_FOUND, "Folder not found".to_string())),
     }
 }
 

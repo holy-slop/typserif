@@ -7,7 +7,7 @@ use axum_extra::extract::cookie::SignedCookieJar;
 use uuid::Uuid;
 
 use crate::{
-    sharing::access::{require_folder_access, require_owned_folder},
+    sharing::access::{owner_for_new_item, require_folder_access, require_owned_folder},
     compile::latex,
     drive::projects::{encode_text_blob, paths::clean_project_path, project_role},
     desktop::devices::{notify_devices, DeviceEvent},
@@ -100,7 +100,7 @@ pub async fn create_project(
 ) -> Result<Json<Project>, (StatusCode, String)> {
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
-    require_owned_folder(&state, &payload.folder_id, &user_id).await?;
+    let owner_id = owner_for_new_item(&state, &payload.folder_id, &user_id).await?;
 
     let project_id = Uuid::new_v4().to_string();
     let language = latex::parse_language(payload.language.as_deref())?;
@@ -108,7 +108,7 @@ pub async fn create_project(
 
     sqlx::query(sql("INSERT INTO projects (id, owner_id, folder_id, name, entrypoint) VALUES ($1, $2, $3, $4, $5)"))
     .bind(&project_id)
-    .bind(&user_id)
+    .bind(&owner_id)
     .bind(&payload.folder_id)
     .bind(&payload.name)
     .bind(entrypoint)
@@ -233,8 +233,8 @@ pub async fn delete_project(
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
     let deleted_by = session.map(|axum::Extension(active)| active.user_id).unwrap_or_else(|| user_id.clone());
-    crate::trash::move_to_trash(&state, crate::trash::TrashKind::Project, &id, &user_id, &deleted_by).await?;
-    notify_devices(&state, &user_id, DeviceEvent::structure()).await;
+    let owner_id = crate::trash::move_to_trash_as(&state, crate::trash::TrashKind::Project, &id, &user_id, &deleted_by).await?;
+    notify_devices(&state, &owner_id, DeviceEvent::structure()).await;
 
     Ok(StatusCode::NO_CONTENT)
 }

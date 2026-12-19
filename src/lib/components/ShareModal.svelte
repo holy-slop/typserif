@@ -8,6 +8,8 @@
     import PublicLinkSharing from './sharing/PublicLinkSharing.svelte';
     import TeamMembersAccess from './sharing/TeamMembersAccess.svelte';
     import PeoplePicker from './sharing/PeoplePicker.svelte';
+    import FolderShareRights from './sharing/FolderShareRights.svelte';
+    import { noFolderRights, type FolderRights } from '#lib/ts/sharing/folder-rights';
     import { cancelTransfer, fetchShareInfo, requestTransfer, type OwnershipTransfer, type ItemOwner, type ShareKind, type TeamAccess } from '#lib/ts/sharing/ownership';
 
     let { onClose, itemId = undefined, kind = 'document', drawing = false }: { onClose: () => void, itemId?: string, kind?: ShareKind, drawing?: boolean } = $props();
@@ -17,13 +19,13 @@
     const shareDescriptions: Record<ShareKind, string> = {
         document: 'Editors can also use the images, fonts and files this document links to.',
         project: 'Editors can change every file in this project.',
-        folder: 'People get access to every subfolder, document, project and file inside.'
+        folder: 'People get access to every subfolder, document, project and file inside. You can also let editors add and delete items; what they add stays yours.'
     };
 
     let itemApi = $derived(itemId ? `${apiBase[kind as ShareKind]}/${itemId}` : null);
     let itemPage = $derived(drawing ? '/drawing' : pageBase[kind as ShareKind]);
 
-    type CollaboratorView = { id: string; user_id: string; username: string; email: string; role: string; created_at: string };
+    type CollaboratorView = { id: string; user_id: string; username: string; email: string; role: string; created_at: string } & FolderRights;
 
     let link = $state('');
     let copied = $state(false);
@@ -79,6 +81,9 @@
 
     let inviteEmail = $state('');
     let inviteRole = $state('editor');
+    let inviteRights = $state<FolderRights>({ ...noFolderRights });
+    let grantsRights = $derived(kind === 'folder' && inviteRole === 'editor');
+    let updatingRightsId = $state<string | null>(null);
     let inviteStatus = $state<'idle' | 'loading' | 'success' | 'error'>('idle');
     let inviteMessage = $state('');
 
@@ -113,7 +118,7 @@
             const res = await fetch(`${itemApi}/invite`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole })
+                body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole, ...(grantsRights ? inviteRights : noFolderRights) })
             });
 
             if (res.ok) {
@@ -130,6 +135,23 @@
             inviteStatus = 'error';
             inviteMessage = 'Network error occurred';
         }
+    }
+
+    async function changeRights(collab: CollaboratorView, rights: FolderRights) {
+        if (!itemApi) return;
+        updatingRightsId = collab.id;
+        try {
+            const res = await fetch(`${itemApi}/invite`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: collab.email, role: collab.role, ...rights })
+            });
+            if (res.ok) {
+                const updated: CollaboratorView = await res.json();
+                collaborators = collaborators.map((c) => (c.id === collab.id ? { ...c, ...updated } : c));
+            }
+        } catch {}
+        updatingRightsId = null;
     }
 
     onMount(() => {
@@ -195,6 +217,12 @@
                     {inviteStatus === 'loading' ? 'Inviting...' : 'Invite'}
                 </button>
             </form>
+            {#if grantsRights}
+                <div class="flex flex-wrap items-center gap-2 pl-1">
+                    <span class="text-xs text-[var(--color-ink-muted)]">Also let them</span>
+                    <FolderShareRights rights={inviteRights} editable onchange={(rights) => (inviteRights = rights)} />
+                </div>
+            {/if}
             {#if inviteMessage}
                 <div class="flex items-center gap-1.5 text-xs font-medium {inviteStatus === 'success' ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}">
                     <Icon icon={inviteStatus === 'success' ? 'mdi:check-circle' : 'mdi:alert-circle'} class="text-sm" />
@@ -264,6 +292,14 @@
                             <p class="text-sm font-medium text-[var(--color-ink)] truncate">{collab.username}</p>
                             <p class="text-xs text-[var(--color-ink-muted)] truncate">{collab.email}</p>
                         </div>
+                        {#if kind === 'folder' && collab.role === 'editor'}
+                            <FolderShareRights
+                                rights={{ can_create: collab.can_create, can_delete: collab.can_delete }}
+                                editable={canManage}
+                                busy={updatingRightsId === collab.id}
+                                onchange={(rights) => changeRights(collab, rights)}
+                            />
+                        {/if}
                         <span class="text-xs font-semibold px-2 py-0.5 rounded-md flex-shrink-0 {collab.role === 'editor' ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'bg-[var(--color-surface-sunken)] text-[var(--color-ink-muted)]'}">
                             {collab.role}
                         </span>

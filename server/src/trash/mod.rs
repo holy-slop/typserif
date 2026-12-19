@@ -5,7 +5,7 @@ pub mod purge;
 
 use axum::http::StatusCode;
 
-pub use marking::move_to_trash;
+pub use marking::{move_to_trash, move_to_trash_as};
 
 pub type ApiError = (StatusCode, String);
 
