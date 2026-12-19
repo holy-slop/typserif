@@ -14,7 +14,7 @@
     const icons: Record<ItemKind, string> = {
         document: 'ph:file-text',
         folder: 'ph:folder',
-        project: 'ph:folder-star',
+        project: 'ph:files',
         file: 'ph:file'
     };
 

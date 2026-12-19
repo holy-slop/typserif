@@ -259,7 +259,7 @@
 
 			<div class="flex flex-col gap-0.5">
 				<div class="flex items-center gap-2">
-					<Icon icon="mdi:folder-multiple-outline" class="text-blue-500 text-base" />
+					<Icon icon="mdi:text-box-multiple-outline" class="text-blue-500 text-base" />
 					<h1 class="text-[16px] font-semibold text-[var(--color-ink)] tracking-tight truncate max-w-[200px] md:max-w-xs" title={projectName}>{projectName}</h1>
 					{#if saveStatus !== 'idle'}
 						<span class="flex items-center gap-1 text-xs {saveStatus === 'error' ? 'text-[var(--color-danger)]' : 'text-[var(--color-ink-muted)]'}">

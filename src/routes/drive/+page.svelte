@@ -422,9 +422,10 @@
 
     let listEntries = $derived(
         inSharedDrive
-            ? [...sortedEntries([[visibleSharedFolders, 'folder'], [visibleSharedProjects, 'project']]), ...sortedEntries([[visibleSharedDocs, 'document']])]
+            ? [...sortedEntries([[visibleSharedFolders, 'folder']]), ...sortedEntries([[visibleSharedProjects, 'project']]), ...sortedEntries([[visibleSharedDocs, 'document']])]
             : [
-                  ...sortedEntries([[visibleFolders, 'folder'], [visibleProjects, 'project']]),
+                  ...sortedEntries([[visibleFolders, 'folder']]),
+                  ...sortedEntries([[visibleProjects, 'project']]),
                   ...sortedEntries([[visibleDocuments, 'document'], [visibleFiles, 'file']])
               ]
     );
@@ -842,7 +843,7 @@
     <PromptModal
         title={`Create ${languageLabel(newProjectLanguage)} project`}
         label="Project name"
-        icon="ph:folder-star"
+        icon="ph:files"
         value="Untitled Project"
         confirmLabel="Create"
         onsubmit={createProject}

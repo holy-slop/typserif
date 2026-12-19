@@ -68,7 +68,7 @@
 
     const typeIcons: Record<string, { icon: string; color: string }> = {
         folder: { icon: 'mdi:folder', color: 'text-yellow-500' },
-        project: { icon: 'mdi:folder-star', color: 'text-indigo-500' },
+        project: { icon: 'mdi:text-box-multiple', color: 'text-indigo-500' },
         document: { icon: 'mdi:file-document', color: 'text-[var(--color-accent)]' },
         drawing: { icon: 'mdi:draw', color: 'text-orange-500' },
         image: { icon: 'mdi:image', color: 'text-green-500' },

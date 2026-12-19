@@ -36,7 +36,7 @@ export function recentUrl(item: RecentItem) {
 }
 
 export function recentIcon(item: RecentItem) {
-    if (item.kind === 'project') return 'mdi:folder-file-outline';
+    if (item.kind === 'project') return 'mdi:text-box-multiple-outline';
     if (item.language === 'drawing') return 'mdi:draw';
     if (item.language === 'latex') return 'mdi:sigma';
     return 'mdi:file-document-outline';

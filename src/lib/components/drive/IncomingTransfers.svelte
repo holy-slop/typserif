@@ -11,7 +11,7 @@
 
     const kindIcons: Record<string, string> = {
         document: 'mdi:file-document-outline',
-        project: 'mdi:folder-star-outline',
+        project: 'mdi:text-box-multiple-outline',
         folder: 'mdi:folder-outline'
     };
 

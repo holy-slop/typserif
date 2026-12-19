@@ -62,7 +62,7 @@
     let createItems = $derived<NewItem[]>([
         { label: 'Document', description: 'A Typst or LaTeX document', icon: 'mdi:file-document-outline', color: 'text-[var(--color-accent)]', action: () => onNewDocument() },
         ...($latexEnabledStore ? [{ label: 'LaTeX document', description: 'LaTeX compiled with Tectonic', icon: 'mdi:sigma', color: 'text-teal-500', action: () => onNewLatexDocument() }] : []),
-        { label: 'Project', description: 'Multi-file workspace', icon: 'mdi:folder-star', color: 'text-indigo-500', action: () => onNewProject() },
+        { label: 'Project', description: 'Multi-file workspace', icon: 'mdi:text-box-multiple', color: 'text-indigo-500', action: () => onNewProject() },
         { label: 'Drawing', description: 'Excalidraw sketch to draw together', icon: 'mdi:draw', color: 'text-orange-500', action: () => onNewDrawing() },
         { label: 'From template', description: 'Start from a template on this server or Typst Universe', icon: 'mdi:view-grid-plus-outline', color: 'text-sky-500', action: () => onNewFromTemplate() },
         { label: 'Folder', description: 'Organize your files', icon: 'mdi:folder-plus', color: 'text-yellow-500', action: () => onNewFolder() }
