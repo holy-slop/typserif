@@ -4,7 +4,8 @@
 	import { PageRenderer, showPage, type ShownPage } from '#lib/ts/preview/page-renderer';
 	import { TYPING_PAUSE_MS, isTyping } from '#lib/ts/editor/typing-activity';
 	import { onDestroy, untrack } from 'svelte';
-	import { previewPagesStore, previewRequestStore, previewSvgsStore, setZoom } from '#lib/ts/preview/preview-controls';
+	import { clampZoom, previewPagesStore, previewRequestStore, previewSvgsStore, setZoom } from '#lib/ts/preview/preview-controls';
+	import { pinchZoom } from '#lib/ts/preview/pinch-zoom';
 	import { currentPage, fittingZoom, scrollToPage } from '#lib/ts/preview/preview-navigation';
 	import type { Caret, PagePoint, SelectionBox } from '#lib/ts/preview/typst-api';
 	import PageMarkOverlay from './preview/PageMarkOverlay.svelte';
@@ -90,6 +91,53 @@
 
 	const MARKER_MS = 900;
 	let viewport: HTMLDivElement;
+	let zoomedArea: HTMLDivElement;
+
+	type ZoomAnchor = { contentX: number; contentY: number; viewX: number; viewY: number };
+	let zoomPoint: { x: number; y: number } | null = null;
+	let shownScale = untrack(() => zoomScale);
+	let zoomAnchor: ZoomAnchor | null = null;
+
+	function zoomAt(zoom: number, clientX: number, clientY: number) {
+		if (clampZoom(zoom) === $documentZoomStore) return;
+		zoomPoint = { x: clientX, y: clientY };
+		setZoom(zoom);
+	}
+
+	// Before the zoomed area resizes, note which unscaled point sits under the pinch, or under the middle of the view for the zoom buttons.
+	$effect.pre(() => {
+		const scale = zoomScale;
+		untrack(() => {
+			const previous = shownScale;
+			shownScale = scale;
+			const point = zoomPoint;
+			zoomPoint = null;
+			if (scale === previous || !viewport || !zoomedArea) return;
+			const rect = viewport.getBoundingClientRect();
+			const viewX = point ? point.x - rect.left : viewport.clientWidth / 2;
+			const viewY = point ? point.y - rect.top : viewport.clientHeight / 2;
+			zoomAnchor = {
+				contentX: (viewport.scrollLeft + viewX - zoomedArea.offsetLeft) / previous,
+				contentY: (viewport.scrollTop + viewY - zoomedArea.offsetTop) / previous,
+				viewX,
+				viewY
+			};
+		});
+	});
+
+	// Then scroll so that point stays where it was.
+	$effect(() => {
+		const scale = zoomScale;
+		untrack(() => {
+			const anchor = zoomAnchor;
+			zoomAnchor = null;
+			if (!anchor || !viewport || !zoomedArea) return;
+			viewport.scrollTo({
+				left: zoomedArea.offsetLeft + anchor.contentX * scale - anchor.viewX,
+				top: zoomedArea.offsetTop + anchor.contentY * scale - anchor.viewY
+			});
+		});
+	});
 	let marker = $state<(PagePoint & { seq: number }) | null>(null);
 	let markerTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -236,9 +284,15 @@
 
 <svelte:window onmousemove={drag} onmouseup={() => (dragStart = null)} />
 
-<div bind:this={viewport} bind:clientWidth={viewportWidth} onscroll={queuePageReport} class="relative h-full min-h-0 w-full overflow-auto bg-transparent py-8 px-4">
-	<div class="relative mx-auto" style="width: {columnWidth * zoomScale}px; height: {columnHeight * zoomScale}px;">
-		<div bind:offsetHeight={columnHeight} class="absolute left-0 top-0 flex flex-col items-center gap-8 transition-transform duration-200" style="width: {columnWidth}px; transform: scale({zoomScale}); transform-origin: top left;">
+<div
+	bind:this={viewport}
+	bind:clientWidth={viewportWidth}
+	onscroll={queuePageReport}
+	{@attach pinchZoom({ zoom: () => $documentZoomStore, zoomAt })}
+	class="preview-viewport relative h-full min-h-0 w-full overflow-auto bg-transparent py-8 px-4"
+>
+	<div bind:this={zoomedArea} class="relative mx-auto" style="width: {columnWidth * zoomScale}px; height: {columnHeight * zoomScale}px;">
+		<div bind:offsetHeight={columnHeight} class="absolute left-0 top-0 flex flex-col items-center gap-8" style="width: {columnWidth}px; transform: scale({zoomScale}); transform-origin: top left;">
 			{#if pages.length > 0}
 				{#each pages as page, i (page.key)}
 					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -286,6 +340,12 @@
 </div>
 
 <style>
+	/* Pinches zoom the preview, not the page, and sideways swipes scroll it instead of going back in history. */
+	.preview-viewport {
+		overscroll-behavior-x: contain;
+		touch-action: pan-x pan-y;
+	}
+
 	.preview-container.sized {
 		content-visibility: auto;
 	}
