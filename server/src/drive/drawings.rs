@@ -169,7 +169,7 @@ pub async fn restore(state: &AppState, document_id: &str, snapshot: &str) -> Res
     let room_id = live_documents::document_room(document_id);
     if let Some(awareness) = live_documents::room(state, &room_id).await {
         let (update, full_state) = {
-            let awareness = awareness.read().await;
+            let awareness = awareness.write().await;
             let doc = awareness.doc();
             let before = doc.transact().state_vector();
             apply_snapshot(doc, snapshot)?;

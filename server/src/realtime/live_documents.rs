@@ -33,13 +33,15 @@ pub async fn room(state: &AppState, room_id: &str) -> Option<Arc<RwLock<Awarenes
     state.live_documents.lock().await.get(room_id).cloned()
 }
 
+fn text_of(doc: &Doc) -> String {
+    let transaction = doc.transact();
+    transaction.get_text(TEXT_NAME).map(|text| text.get_string(&transaction)).unwrap_or_default()
+}
+
 pub async fn live_text(state: &AppState, room_id: &str) -> Option<String> {
     let awareness = room(state, room_id).await?;
     let awareness = awareness.read().await;
-    let doc = awareness.doc();
-    let text = doc.get_or_insert_text(TEXT_NAME);
-    let content = text.get_string(&doc.transact());
-    Some(content)
+    Some(text_of(awareness.doc()))
 }
 
 fn changed_range(current: &str, replacement: &str) -> (usize, usize, usize) {
@@ -100,7 +102,7 @@ pub async fn replace_text(state: &AppState, room_id: &str, replacement: &str) ->
         return false;
     };
     let update = {
-        let awareness = awareness.read().await;
+        let awareness = awareness.write().await;
         let doc = awareness.doc();
         let state_before = doc.transact().state_vector();
         if !apply_replacement(doc, replacement) {
@@ -122,4 +124,20 @@ pub async fn store_text(state: &AppState, room_id: &str, stored: Option<&[u8]>, 
         }
     }
     merge_text_into_blob(stored, replacement)
+}
+
+#[cfg(test)]
+mod tests {
+    use yrs::{Doc, Text, Transact};
+
+    use super::{text_of, TEXT_NAME};
+
+    #[test]
+    fn reads_text_while_another_reader_holds_the_document() {
+        let doc = Doc::new();
+        let text = doc.get_or_insert_text(TEXT_NAME);
+        text.insert(&mut doc.transact_mut(), 0, "= Title");
+        let _sync_reply = doc.transact();
+        assert_eq!(text_of(&doc), "= Title");
+    }
 }

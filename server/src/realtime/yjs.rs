@@ -140,7 +140,7 @@ fn count_updates(doc: &Doc) -> (Arc<AtomicU64>, Option<Subscription>) {
 fn spawn_autosave(state: AppState, awareness: Arc<RwLock<Awareness>>, target: YjsSaveTarget) {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(AUTOSAVE_INTERVAL_SECONDS));
-        let (updates, _subscription) = count_updates(awareness.read().await.doc());
+        let (updates, _subscription) = count_updates(awareness.write().await.doc());
         let mut saved_updates = updates.load(Ordering::Relaxed);
         let mut saved_content = encoded_content(&awareness).await;
         loop {
