@@ -7,8 +7,10 @@
 	import { previewKindFor } from '#lib/ts/drive/file-preview';
 	import { buildProjectTree, projectFolders, type ProjectFile, type TreeNode } from '#lib/ts/drive/project-tree';
 	import { TOP_LEVEL, canMoveInto, movedPath, parentFolder, type DraggedItem } from '#lib/ts/drive/tree-moves';
+	import { loadCollapsedFolders, movedFolders, saveCollapsedFolders } from '#lib/ts/drive/collapsed-folders';
 
 	let {
+		projectId,
 		files = [],
 		activeFileId = '',
 		entrypoint = 'main.typ',
@@ -25,6 +27,7 @@
 		onSetEntry,
 		onCollapse
 	}: {
+		projectId: string;
 		files?: ProjectFile[];
 		activeFileId?: string;
 		entrypoint?: string;
@@ -47,7 +50,8 @@
 	let newFolderParent = $state<string | null>(null);
 	let fileToRename = $state<ProjectFile | null>(null);
 	let folderToRename = $state<string | null>(null);
-	let collapsedFolders = $state<Set<string>>(new Set());
+	// svelte-ignore state_referenced_locally
+	let collapsedFolders = $state<Set<string>>(loadCollapsedFolders(projectId));
 	let dragged = $state.raw<DraggedItem | null>(null);
 	let dropFolder = $state<string | null>(null);
 	let selectedFolder = $state<string | null>(null);
@@ -88,6 +92,7 @@
 		if (next.has(path)) next.delete(path);
 		else next.add(path);
 		collapsedFolders = next;
+		saveCollapsedFolders(projectId, next, folders);
 	}
 
 	function createFile(path: string) {
@@ -122,6 +127,8 @@
 		if (selectedFolder === oldPath || selectedFolder?.startsWith(`${oldPath}/`)) {
 			selectedFolder = newPath + selectedFolder.slice(oldPath.length);
 		}
+		collapsedFolders = new Set(movedFolders(collapsedFolders, oldPath, newPath));
+		saveCollapsedFolders(projectId, collapsedFolders, movedFolders(folders, oldPath, newPath));
 		onRenameFolder(oldPath, newPath);
 	}
 
