@@ -7,10 +7,11 @@
     import SelectCheckbox from './SelectCheckbox.svelte';
     import type { ItemSelection } from '#lib/ts/drive/selection.svelte';
 
-    let { file, deleteFile, openRename, openPreview, openInfo = undefined, onReplaced = undefined, readOnly = false, canDelete = undefined, selection = undefined }: {
+    let { file, deleteFile, openRename, openPreview, openInfo = undefined, onReplaced = undefined, readOnly = false, canDelete = undefined, canRename = undefined, selection = undefined }: {
         file: any;
         readOnly?: boolean;
         canDelete?: boolean;
+        canRename?: boolean;
         deleteFile: (id: string, name: string) => void;
         openRename: (id: string, name: string, type: 'file') => void;
         openPreview: (file: any) => void;
@@ -90,7 +91,7 @@
                 {#if !readOnly && onReplaced}
                     <ReplaceFileButton {file} {onReplaced} buttonClass={actionButtonClass} iconClass="text-lg" />
                 {/if}
-                {#if !readOnly}
+                {#if canRename ?? !readOnly}
                 <button
                     aria-label="Rename file"
                     title="Rename file"

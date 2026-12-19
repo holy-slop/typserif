@@ -8,7 +8,7 @@
     import ExportMenuItems from './ExportMenuItems.svelte';
     import type { ItemSelection } from '#lib/ts/drive/selection.svelte';
 
-    let { doc, activeMenu, setActiveMenu, openInfo, openRename, shareItem, deleteDoc, duplicateDoc = undefined, readOnly = false, canDelete = undefined, canShare = false, selection = undefined }: {
+    let { doc, activeMenu, setActiveMenu, openInfo, openRename, shareItem, deleteDoc, duplicateDoc = undefined, readOnly = false, canDelete = undefined, canRename = undefined, canShare = false, selection = undefined }: {
         doc: any;
         activeMenu: string | null;
         setActiveMenu: (id: string | null) => void;
@@ -19,6 +19,7 @@
         duplicateDoc?: (id: string) => void;
         readOnly?: boolean;
         canDelete?: boolean;
+        canRename?: boolean;
         canShare?: boolean;
         selection?: ItemSelection;
     } = $props();
@@ -110,12 +111,14 @@
                             Share
                         </button>
                         {/if}
-                        {#if !readOnly}
+                        {#if canRename ?? !readOnly}
                         <div class="h-px bg-[var(--color-line)] my-1"></div>
                         <button onclick={(e) => { e.stopPropagation(); openRename(doc.id, doc.title, 'document'); }} class="w-full text-left px-4 py-2 text-sm text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-ink)] flex items-center gap-2">
                             <Icon icon="mdi:pencil-outline" class="text-lg text-yellow-500" />
                             Rename
                         </button>
+                        {/if}
+                        {#if !readOnly}
                         {#if duplicateDoc}
                         <button onclick={(e) => { e.stopPropagation(); duplicateDoc(doc.id); }} class="w-full text-left px-4 py-2 text-sm text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-ink)] flex items-center gap-2">
                             <Icon icon="mdi:content-copy" class="text-lg text-indigo-500" />

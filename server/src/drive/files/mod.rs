@@ -212,15 +212,17 @@ pub async fn update_file(
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
 
+    let not_found = || (StatusCode::NOT_FOUND, "File not found".to_string());
     let mut file = sqlx::query_as::<_, File>(
-        sql("SELECT id, owner_id, document_id, folder_id, name, mime_type, created_at FROM files WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL")
+        sql("SELECT id, owner_id, document_id, folder_id, name, mime_type, created_at FROM files WHERE id = $1 AND deleted_at IS NULL")
     )
     .bind(&id)
-    .bind(&user_id)
     .fetch_optional(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?
-    .ok_or((StatusCode::NOT_FOUND, "File not found".to_string()))?;
+    .ok_or_else(not_found)?;
+    crate::sharing::access::require_rename_access(&state, file.folder_id.as_deref(), &file.owner_id, &user_id, payload.folder_id.is_none(), not_found()).await?;
+    let owner_id = file.owner_id.clone();
 
     if let Some(new_name) = payload.name {
         let trimmed_name = new_name.trim();
@@ -242,14 +244,14 @@ pub async fn update_file(
     .bind(&file.name)
     .bind(&file.folder_id)
     .bind(&id)
-    .bind(&user_id)
+    .bind(&owner_id)
     .execute(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?;
 
     let file = sqlx::query_as::<_, File>(sql("SELECT id, owner_id, document_id, folder_id, name, mime_type, created_at, size_bytes FROM files WHERE id = $1 AND owner_id = $2"))
     .bind(&id)
-    .bind(&user_id)
+    .bind(&owner_id)
     .fetch_one(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?;

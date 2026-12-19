@@ -183,6 +183,33 @@ pub async fn owner_for_new_item(state: &AppState, folder_id: &Option<String>, us
     }
 }
 
+/// Lets `user_id` rename an item of `item_owner_id` that sits in `folder_id`: the owner may, and so may someone whose share
+/// of that folder lets them add items there. Anything beyond the name (moving it, its links) stays with the owner, so callers
+/// pass `only_renaming` = false when the request changes more.
+pub async fn require_rename_access(
+    state: &AppState,
+    folder_id: Option<&str>,
+    item_owner_id: &str,
+    user_id: &str,
+    only_renaming: bool,
+    not_found: (StatusCode, String),
+) -> Result<(), (StatusCode, String)> {
+    if item_owner_id == user_id {
+        return Ok(());
+    }
+    let Some(folder_id) = folder_id else {
+        return Err(not_found);
+    };
+    match folder_access(state, folder_id, user_id).await {
+        Some(access) if access.owner_id == item_owner_id && access.can_create && only_renaming => Ok(()),
+        Some(access) if access.owner_id == item_owner_id && access.can_create => {
+            Err((StatusCode::FORBIDDEN, "Only the owner can move or share this item".to_string()))
+        }
+        Some(access) if access.owner_id == item_owner_id => Err((StatusCode::FORBIDDEN, "You can't rename items in this folder".to_string())),
+        _ => Err(not_found),
+    }
+}
+
 pub async fn require_folder_access(
     state: &AppState,
     folder_id: &str,

@@ -19,6 +19,7 @@ use crate::db::sql;
 
 const DOCUMENT_BY_ID: &str = "SELECT id, owner_id, folder_id, title, thumbnail_svg, public_role, created_at, updated_at, language FROM documents WHERE id = $1";
 const OWNED_DOCUMENT: &str = "SELECT id, owner_id, folder_id, title, thumbnail_svg, public_role, created_at, updated_at, language FROM documents WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL";
+const LIVE_DOCUMENT: &str = "SELECT id, owner_id, folder_id, title, thumbnail_svg, public_role, created_at, updated_at, language FROM documents WHERE id = $1 AND deleted_at IS NULL";
 
 pub async fn stored_content(state: &AppState, document_id: &str) -> Option<Vec<u8>> {
     sqlx::query_as::<_, (Option<Vec<u8>>,)>(sql("SELECT content FROM documents WHERE id = $1"))
@@ -202,15 +203,16 @@ pub async fn update_document(
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
 
-    let mut doc = sqlx::query_as::<_, Document>(
-        sql(OWNED_DOCUMENT)
-    )
+    let not_found = || (StatusCode::NOT_FOUND, "Document not found".to_string());
+    let mut doc = sqlx::query_as::<_, Document>(sql(LIVE_DOCUMENT))
     .bind(&id)
-    .bind(&user_id)
     .fetch_optional(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?
-    .ok_or((StatusCode::NOT_FOUND, "Document not found".to_string()))?;
+    .ok_or_else(not_found)?;
+    let only_renaming = payload.folder_id.is_none() && payload.public_role.is_none();
+    crate::sharing::access::require_rename_access(&state, doc.folder_id.as_deref(), &doc.owner_id, &user_id, only_renaming, not_found()).await?;
+    let owner_id = doc.owner_id.clone();
 
     if let Some(new_title) = payload.title {
         doc.title = new_title;
@@ -228,7 +230,7 @@ pub async fn update_document(
     }
     let is_drawing = latex::is_drawing(&doc);
     if is_drawing {
-        crate::drive::drawing_names::require_free(&state, &user_id, doc.folder_id.as_deref(), &doc.title, Some(&doc.id)).await?;
+        crate::drive::drawing_names::require_free(&state, &owner_id, doc.folder_id.as_deref(), &doc.title, Some(&doc.id)).await?;
     }
 
     sqlx::query(sql("UPDATE documents SET title = $1, folder_id = $2, public_role = $3, updated_at = $4 WHERE id = $5 AND owner_id = $6"))
@@ -237,14 +239,14 @@ pub async fn update_document(
     .bind(&doc.public_role)
     .bind(crate::db::timestamp_now())
     .bind(&id)
-    .bind(&user_id)
+    .bind(&owner_id)
     .execute(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?;
 
     let doc = sqlx::query_as::<_, Document>(sql(OWNED_DOCUMENT))
     .bind(&id)
-    .bind(&user_id)
+    .bind(&owner_id)
     .fetch_one(&state.db)
     .await
     .map_err(crate::http::server_errors::hidden)?;

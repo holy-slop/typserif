@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { trackRename } from '#lib/ts/sharing/folder-rights';
 	import { onMount } from 'svelte';
 	import NotificationsBell from '#lib/components/notifications/NotificationsBell.svelte';
 	import { builtInTemplates, parseTemplateParameter } from '#lib/ts/drawing/templates';
@@ -38,7 +39,8 @@
 	let renameError = $state('');
 	let importInput: HTMLInputElement | undefined = $state();
 	let canEdit = $derived(role === 'owner' || role === 'editor');
-	let isOwner = $derived(role === 'owner');
+	let canRename = $state(false);
+	$effect(() => trackRename('document', documentId, role, (allowed) => (canRename = allowed)));
 
 	beforeNavigate(confirmLeavingWithUnsavedEdits);
 
@@ -173,7 +175,7 @@
 		<a href="/drive" title="Back to the drive" aria-label="Back to the drive" class="rounded p-1.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)]"><Icon icon="mdi:arrow-left" class="text-lg" /></a>
 		<Icon icon="mdi:draw" class="text-xl text-orange-500" />
 		<div class="min-w-0 flex-1">
-			{#if isOwner}
+			{#if canRename}
 				<button onclick={() => (showRename = true)} title="Rename" class="max-w-full truncate rounded px-1 font-semibold hover:bg-[var(--color-surface-sunken)]">{title}</button>
 			{:else}
 				<h1 class="truncate font-semibold">{title}</h1>

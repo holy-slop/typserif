@@ -17,6 +17,7 @@
         entries,
         readOnly = false,
         canDelete = undefined,
+        canRename = undefined,
         canShare = () => false,
         dragOverFolderId,
         setDragOverFolderId,
@@ -34,6 +35,7 @@
         entries: DriveEntry[];
         readOnly?: boolean;
         canDelete?: boolean;
+        canRename?: boolean;
         canShare?: (item: any) => boolean;
         dragOverFolderId: string | null;
         setDragOverFolderId: (id: string | null) => void;
@@ -201,7 +203,7 @@
                         <Icon icon="mdi:share-variant-outline" class="text-base" />
                     </button>
                 {/if}
-                {#if !readOnly}
+                {#if canRename ?? !readOnly}
                     <button
                         onclick={(e) => { e.stopPropagation(); onRename(entry.item.id, itemName(entry.item), renameType(entry)); }}
                         title="Rename"
@@ -210,6 +212,8 @@
                     >
                         <Icon icon="mdi:pencil-outline" class="text-base" />
                     </button>
+                {/if}
+                {#if !readOnly}
                     {#if onDuplicate && (entry.category === 'document' || entry.category === 'project')}
                         <button
                             onclick={(e) => { e.stopPropagation(); if (entry.category === 'document' || entry.category === 'project') onDuplicate(entry.item.id, entry.category); }}
