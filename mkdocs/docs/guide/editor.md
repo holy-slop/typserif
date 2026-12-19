@@ -180,7 +180,7 @@ Turn on spell checking in [your settings](settings.md#editor). It only checks yo
 
 Click **Shortcuts** in the footer to open a reference above the bar. It lists the editor shortcuts, and in a project also the project ones, using your platform's labels: Cmd on macOS and Ctrl on Windows/Linux. Editor actions reflect your configured keybinds. Click outside the reference or press Escape to close it.
 
-These are the shortcuts out of the box. On a Mac, use ++cmd++ instead of ++ctrl++. You can change most of them in [your settings](settings.md#keybinds).
+These are the shortcuts out of the box. On a Mac, use ++cmd++ instead of ++ctrl++. You can change all of them, including to chords such as ++ctrl+k++ then ++s++ or double presses such as ++shift++ ++shift++, in [your settings](settings.md#keybinds).
 
 | Shortcut | Action |
 |---|---|
@@ -194,7 +194,15 @@ These are the shortcuts out of the box. On a Mac, use ++cmd++ instead of ++ctrl+
 | ++ctrl+h++ | Find and replace |
 | ++ctrl+alt+m++ | Comment on the selected text |
 | ++shift+alt+f++ | Format a Typst file |
-| ++ctrl+z++ and ++ctrl+y++ | Undo and redo |
+| ++ctrl+z++ and ++ctrl+y++ | Undo and redo (++cmd+z++ and ++cmd+shift+z++ on a Mac) |
+| ++f2++ | Rename a symbol (Typst files with the language server on) |
+| ++f12++ | Go to definition (Typst files with the language server on) |
+| ++shift+f12++ | Find references (Typst files with the language server on) |
+| ++ctrl+p++ | Search Everywhere (projects) |
+| ++ctrl+shift+f++ | Find in Files (projects) |
+| ++ctrl+shift+h++ | Replace in Files (projects) |
+
+On Windows and Linux, ++ctrl+shift+z++ no longer redoes by default. Bind it to **Redo** in your settings if you prefer it.
 
 ## Saving
 

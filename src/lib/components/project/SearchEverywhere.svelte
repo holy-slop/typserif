@@ -17,6 +17,8 @@
 	import type { SlashConfig } from '#lib/ts/editor/slash/slash-session';
 	import { pageActionsStore } from '#lib/ts/editor/slash/page-actions';
 	import { editorViewStore } from '#lib/ts/store';
+	import { keybindsStore } from '#lib/ts/editor/keybinds/keybinds-store';
+	import { shortcutText } from '#lib/ts/editor/keybinds/key-format';
 	import TextSearchPanel from './TextSearchPanel.svelte';
 
 	let { projectId, files, openTabs, commandConfig, onSelectFile, textFiles, canReplace, suggesting, onReveal }: {
@@ -38,8 +40,6 @@
 	const WIDTH = 720;
 	const MARGIN = 12;
 	const labels: Record<PaletteTab, string> = { all: 'All', files: 'Files', commands: 'Commands', text: 'Text' };
-	const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-	const mod = isMac ? 'Cmd' : 'Ctrl';
 
 	let recent = $derived(recentFiles(projectId));
 	let input: HTMLInputElement | undefined = $state();
@@ -322,7 +322,7 @@
 						aria-pressed={replacing}
 						aria-label="Replace"
 						disabled={suggesting}
-						title={suggesting ? 'Switch to Editing to replace' : `Replace (${mod}+Shift+H)`}
+						title={suggesting ? 'Switch to Editing to replace' : ($keybindsStore.replaceInFiles ? `Replace (${shortcutText($keybindsStore.replaceInFiles)})` : 'Replace')}
 						onclick={toggleReplace}
 						class="flex h-6 items-center rounded px-1 disabled:cursor-not-allowed disabled:opacity-50 {replacing ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)] ring-1 ring-[var(--color-accent)]' : 'text-[var(--color-ink-muted)] enabled:hover:bg-[var(--color-surface-sunken)]'}"
 					><Icon icon="mdi:find-replace" class="text-base" /></button>
@@ -391,7 +391,9 @@
 				<span><kbd class="font-mono">↑↓</kbd> navigate</span>
 				<span><kbd class="font-mono">↵</kbd> open or run</span>
 				<span><kbd class="font-mono">Esc</kbd> close</span>
-				<span class="ml-auto opacity-70">{mod}+P again: Files</span>
+				{#if $keybindsStore.searchEverywhere}
+					<span class="ml-auto opacity-70">{shortcutText($keybindsStore.searchEverywhere)} again: Files</span>
+				{/if}
 			{/if}
 		</footer>
 	</section>

@@ -12,6 +12,7 @@
 	import { applyCustomThemeStyles } from '#lib/ts/themes/styles';
 	import { brandingStore, loadBranding, faviconUrl, applyAccentColor } from '#lib/ts/themes/branding';
 	import BrandingCredit from '#lib/components/BrandingCredit.svelte';
+	import ShortcutHint from '#lib/components/ShortcutHint.svelte';
 	import ShortcutsDialog from '#lib/components/ShortcutsDialog.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
 	import { reportPageLoad } from '#lib/ts/site/page-load';
@@ -96,6 +97,7 @@
 	{#if showCredit}
 		<BrandingCredit />
 	{/if}
+	<ShortcutHint />
 	<ShortcutsDialog />
 	<Toasts />
 {:else}

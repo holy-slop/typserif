@@ -65,6 +65,7 @@
 	import type { FindOptions } from '#lib/ts/editor/find-in-files';
 	import { forgetPosition, rememberPosition, restorePosition } from '#lib/ts/editor/positions';
 	import SearchEverywhere from '#lib/components/project/SearchEverywhere.svelte';
+	import { registerShortcut } from '#lib/ts/editor/keybinds/shortcut-manager';
 	import { closePalette, paletteOpenStore, openFilePalette, openTextSearch } from '#lib/ts/editor/palette';
 	import OutlineSidebar from '#lib/components/editor/OutlineSidebar.svelte';
 	import { noteFileOpened } from '#lib/ts/editor/recent-files';
@@ -544,16 +545,20 @@
 		startProjectReview();
 		const stopFollowController = createFollowController({ sources: presenceSources, activeFileId: () => activeFileId, openFile: followIntoFile });
 
-		function handleGlobalKey(event: KeyboardEvent) {
-			const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
-			const commandKey = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-			if (!commandKey || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'p') return;
-			event.preventDefault();
-			event.stopPropagation();
-			if (event.repeat) return;
-			openFilePalette();
-		}
-		window.addEventListener('keydown', handleGlobalKey, { capture: true });
+		const unregisterShortcuts = [
+			registerShortcut('searchEverywhere', (event) => {
+				if (!event.repeat) openFilePalette();
+				return true;
+			}),
+			registerShortcut('findInFiles', () => {
+				openTextSearch(false);
+				return true;
+			}),
+			registerShortcut('replaceInFiles', () => {
+				openTextSearch(canEdit);
+				return true;
+			})
+		];
 
 		fetch(`/api/projects/${projectId}`)
 			.then((r) => r.json())
@@ -571,19 +576,8 @@
 			})
 			.catch((e) => console.error('Failed to load project', e));
 
-		function handleKeydown(event: KeyboardEvent) {
-			const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
-			const key = event.key.toLowerCase();
-			if ((key !== 'f' && key !== 'h') || !event.shiftKey || !(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
-			event.preventDefault();
-			event.stopPropagation();
-			openTextSearch(key === 'h' && canEdit);
-		}
-		window.addEventListener('keydown', handleKeydown, { capture: true });
-
 		return () => {
-			window.removeEventListener('keydown', handleKeydown, { capture: true });
-			window.removeEventListener('keydown', handleGlobalKey, { capture: true });
+			for (const unregister of unregisterShortcuts) unregister();
 			stopFollowController();
 			endReviewSession();
 			cleanupProject();

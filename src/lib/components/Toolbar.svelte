@@ -16,8 +16,9 @@
 	import PresentationMode from "./PresentationMode.svelte";
 	import PresentMenu from "./presentation/PresentMenu.svelte";
 	import type { PresentationLayout } from "#lib/ts/preview/presentation-sync";
-	import { currentKeybind } from '#lib/ts/editor/keybinds/keybinds-store';
-	import { editShortcuts, matchesKeybind, shortcutText } from '#lib/ts/editor/keybinds/key-format';
+	import { currentKeybind, keybindsStore } from '#lib/ts/editor/keybinds/keybinds-store';
+	import { editShortcuts, shortcutText } from '#lib/ts/editor/keybinds/key-format';
+	import { registerShortcut } from '#lib/ts/editor/keybinds/shortcut-manager';
 	import InfoModal from './drive/InfoModal.svelte';
 	import CollaboratorAvatars from './editor/CollaboratorAvatars.svelte';
 	import EditingModeSwitch from './editor/EditingModeSwitch.svelte';
@@ -207,12 +208,12 @@
 		showDeleteModal = true;
 	}
 
-	function handleShortcut(event: KeyboardEvent) {
-		if (matchesKeybind(currentKeybind('saveVersion'), event)) {
-			event.preventDefault();
+	$effect(() =>
+		registerShortcut('saveVersion', () => {
 			if (!readOnly) handleSaveVersion();
-		}
-	}
+			return true;
+		})
+	);
 
 	$effect(() => {
 		const canEdit = !readOnly;
@@ -275,7 +276,7 @@
 	}
 </script>
 
-<svelte:window onclick={handleWindowClick} onkeydown={handleShortcut} />
+<svelte:window onclick={handleWindowClick} />
 
 <header class="flex flex-col border-b border-[var(--theme-border)] bg-[var(--theme-bg)] text-[var(--theme-text)] backdrop-blur-md select-none w-full relative z-[70]" style="background-color: var(--theme-bg); color: var(--theme-text); border-color: var(--theme-border);">
 	
@@ -357,8 +358,8 @@
 						</button>
 						{#if activeMenu === 'edit'}
 							<div class="absolute left-0 top-full mt-1 min-w-48 w-max bg-[var(--theme-bg)] rounded-xl shadow-xl border border-[var(--theme-border)] py-1 z-[100]">
-								<button onclick={handleUndo} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between gap-4 whitespace-nowrap">Undo <span class="text-xs opacity-60">{shortcutText(editShortcuts.undo)}</span></button>
-								<button onclick={handleRedo} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between gap-4 whitespace-nowrap">Redo <span class="text-xs opacity-60">{shortcutText(editShortcuts.redo)}</span></button>
+								<button onclick={handleUndo} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between gap-4 whitespace-nowrap">Undo <span class="text-xs opacity-60">{shortcutText($keybindsStore.undo)}</span></button>
+								<button onclick={handleRedo} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between gap-4 whitespace-nowrap">Redo <span class="text-xs opacity-60">{shortcutText($keybindsStore.redo)}</span></button>
 								<div class="h-px bg-[var(--theme-border)] my-1"></div>
 								<button onclick={() => { activeMenu = null; document.execCommand('cut'); }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between gap-4 whitespace-nowrap">Cut <span class="text-xs opacity-60">{shortcutText(editShortcuts.cut)}</span></button>
 								<button onclick={() => { activeMenu = null; document.execCommand('copy'); }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)] flex items-center justify-between gap-4 whitespace-nowrap">Copy <span class="text-xs opacity-60">{shortcutText(editShortcuts.copy)}</span></button>

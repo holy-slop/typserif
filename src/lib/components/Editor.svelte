@@ -8,7 +8,7 @@
 	import { autocompletion, snippetCompletion, type CompletionContext } from '@codemirror/autocomplete';
 	import { loadSnippets, snippetCompletions } from '#lib/ts/editor/snippets';
 	import { typst_lezer, typstTags } from 'codemirror-lang-typst/lezer';
-	import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
+	import { yCollab } from 'y-codemirror.next';
 	import { text, provider } from '#lib/ts/collab/yjs-setup';
 	import { getThemeExtension, type ExtraTagStyles } from '#lib/ts/themes/editor-theme';
 	import { customThemesStore } from '#lib/ts/themes/custom';
@@ -220,7 +220,7 @@
 				...searchExtensions(),
 				editorKeybindExtension(commentMarker, isTypst, isLatex),
 				isTypst ? formatScopeFacet.of(formatScope) : [],
-				keymap.of([...searchKeymap.filter((binding) => binding.key !== 'Mod-f'), ...defaultKeymap, ...yUndoManagerKeymap, indentWithTab] as any),
+				keymap.of([...searchKeymap.filter((binding) => binding.key !== 'Mod-f'), ...defaultKeymap, indentWithTab] as any),
 				languageExtension,
 				yCollab(activeText, activeProvider.awareness, undoManager ? { undoManager } : undefined),
 				...completionExtensions,

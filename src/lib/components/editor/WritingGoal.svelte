@@ -1,9 +1,10 @@
 <script lang="ts">
-    import { onDestroy } from 'svelte';
+    import { onDestroy, onMount } from 'svelte';
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
     import { documentStatsStore } from '#lib/ts/store';
     import { currentKeybind } from '#lib/ts/editor/keybinds/keybinds-store';
-    import { matchesKeybind, shortcutText } from '#lib/ts/editor/keybinds/key-format';
+    import { shortcutText } from '#lib/ts/editor/keybinds/key-format';
+    import { registerShortcut } from '#lib/ts/editor/keybinds/shortcut-manager';
     import { focusModeStore, goalProgress, MAX_GOAL_WORDS, setWritingGoal, writingGoalsStore } from '#lib/ts/editor/writing-goals';
 
     let { goalKey }: { goalKey: string } = $props();
@@ -34,16 +35,15 @@
         editing = false;
     }
 
-    function toggleFocusShortcut(event: KeyboardEvent) {
-        if (!matchesKeybind(currentKeybind('focusMode'), event)) return;
-        event.preventDefault();
-        focusModeStore.update((focused) => !focused);
-    }
+    onMount(() =>
+        registerShortcut('focusMode', () => {
+            focusModeStore.update((focused) => !focused);
+            return true;
+        })
+    );
 
     onDestroy(() => focusModeStore.set(false));
 </script>
-
-<svelte:window onkeydown={toggleFocusShortcut} />
 
 <div bind:this={container} class="relative flex items-center gap-2">
     <button onclick={openEditor} class="flex items-center gap-1.5 rounded px-2 py-0.5 transition-colors hover:bg-[var(--color-surface-sunken)]" title={goal ? 'Change the word goal' : 'Set a word goal'}>

@@ -1,6 +1,6 @@
 import { get, writable } from 'svelte/store';
 import { keybindActions, type KeybindActionId } from './keybind-actions';
-import { normalizeKey, shortcutText } from './key-format';
+import { bindingShape, normalizeKey, shortcutText, splitBinding } from './key-format';
 
 export type Keybinds = Record<KeybindActionId, string>;
 
@@ -10,15 +10,35 @@ export const defaultKeybinds = Object.fromEntries(
 
 const STORAGE_KEY = 'editor-keybinds';
 
+function isValidValue(value: unknown): value is string {
+    return typeof value === 'string' && (value === '' || bindingShape(value) !== null);
+}
+
+/**
+ * Builds the keybinds from saved localStorage data. Actions missing from the
+ * saved data get their default, unless an action the user already had uses
+ * that key: then the new action starts unbound so the user's binding keeps working.
+ */
+export function mergeSavedKeybinds(saved: unknown): Keybinds {
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return { ...defaultKeybinds };
+    const record = saved as Record<string, unknown>;
+    const keybinds = { ...defaultKeybinds };
+    const savedIds = keybindActions.filter((action) => action.id in record).map((action) => action.id);
+    for (const id of savedIds) {
+        if (isValidValue(record[id])) keybinds[id] = record[id];
+    }
+    if (savedIds.length === 0) return keybinds;
+    const usedKeys = new Set(savedIds.map((id) => normalizeKey(keybinds[id])).filter(Boolean));
+    for (const action of keybindActions) {
+        if (!savedIds.includes(action.id) && usedKeys.has(normalizeKey(action.defaultKey))) keybinds[action.id] = '';
+    }
+    return keybinds;
+}
+
 function loadSaved(): Keybinds {
     if (typeof window === 'undefined') return defaultKeybinds;
     try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-        const keybinds = { ...defaultKeybinds };
-        for (const action of keybindActions) {
-            if (typeof saved[action.id] === 'string') keybinds[action.id] = saved[action.id];
-        }
-        return keybinds;
+        return mergeSavedKeybinds(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}'));
     } catch {
         return defaultKeybinds;
     }
@@ -51,12 +71,24 @@ export function withShortcut(label: string, id: KeybindActionId) {
     return shortcut ? `${label} (${shortcut})` : label;
 }
 
-export function conflictingActions(keybinds: Keybinds) {
-    const actionsByKey = new Map<string, KeybindActionId[]>();
-    for (const action of keybindActions) {
-        const key = normalizeKey(keybinds[action.id]);
-        if (!key) continue;
-        actionsByKey.set(key, [...(actionsByKey.get(key) ?? []), action.id]);
+export type KeybindConflict = { kind: 'shared' | 'blocks' | 'blockedBy'; with: KeybindActionId[] };
+
+/** Finds actions that share a binding, and single combos that block a chord starting with them. */
+export function findConflicts(keybinds: Keybinds) {
+    const bound = keybindActions
+        .map((action) => ({ id: action.id, key: normalizeKey(keybinds[action.id]) }))
+        .filter((entry) => entry.key);
+    const firstStroke = (key: string) => (bindingShape(key) === 'chord' ? splitBinding(key)[0] : null);
+    const conflicts = new Map<KeybindActionId, KeybindConflict>();
+    for (const entry of bound) {
+        const others = bound.filter((other) => other !== entry);
+        const candidates: KeybindConflict[] = [
+            { kind: 'shared', with: others.filter((other) => other.key === entry.key).map((other) => other.id) },
+            { kind: 'blocks', with: others.filter((other) => firstStroke(other.key) === entry.key).map((other) => other.id) },
+            { kind: 'blockedBy', with: others.filter((other) => other.key === firstStroke(entry.key)).map((other) => other.id) }
+        ];
+        const conflict = candidates.find((candidate) => candidate.with.length > 0);
+        if (conflict) conflicts.set(entry.id, conflict);
     }
-    return new Set([...actionsByKey.values()].filter((ids) => ids.length > 1).flat());
+    return conflicts;
 }

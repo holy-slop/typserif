@@ -22,7 +22,7 @@
     });
 
     let shortcutSections = $derived([
-        ...(inProject ? [{ title: 'Project', shortcuts: projectShortcuts }] : []),
+        ...(inProject ? [{ title: 'Project', shortcuts: projectShortcuts($keybindsStore) }] : []),
         { title: 'Editor', shortcuts: editorShortcuts($keybindsStore, $editorSettingsStore.slashCommands) }
     ]);
 

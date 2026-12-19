@@ -52,13 +52,18 @@ Also saved in your browser:
 
 ### Keybinds
 
-Change the editor's keyboard shortcuts. Applies separately from the keybind mode specified above.
+Change the keyboard shortcuts of the editor, the language server (rename, go to definition, find references) and projects (Search Everywhere, Find in Files, Replace in Files). They apply separately from the keybind mode chosen above.
 
 1. Click the shortcut you want to change.
-2. Press the new key combination. Shortcuts need ++ctrl++, ++alt++ or ++cmd++, or a function key.
+2. Press the new keys. A shortcut can be:
+    - **a key combination**, such as ++ctrl+b++. It needs ++ctrl++, ++alt++ or ++cmd++, or a function key.
+    - **a chord** of two steps, such as ++ctrl+k++ then ++s++. The first step needs ++ctrl++, ++alt++ or ++cmd++; the second can be any key. Press the second key within a second and a half of the first.
+    - **a double press** of a modifier, such as ++shift++ ++shift++. Tap the key twice quickly.
 3. Press ++esc++ to cancel, or ++backspace++ to remove the shortcut.
 
-Two actions sharing the same shortcut are marked in red. The restore button next to a shortcut puts back its default, and **Reset keybinds** restores them all. New shortcuts apply the next time you open a document.
+While you are in the middle of a chord, a note at the bottom of the window shows the first step. Press ++esc++ to stop.
+
+Shortcuts that clash are marked in red: two actions with the same shortcut, or a shortcut that is also the first step of another action's chord, which blocks that chord. The restore button next to a shortcut puts back its default, and **Reset keybinds** restores them all. New shortcuts apply right away.
 
 ## Notifications
 
