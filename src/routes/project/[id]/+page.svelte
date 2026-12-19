@@ -624,6 +624,7 @@
 			<aside data-focus-hidden class="w-56 flex-shrink-0 hidden md:flex flex-col h-full overflow-hidden">
 				<div class="flex-1 min-h-0">
 					<FileTree
+						{projectId}
 						{files}
 						activeFileId={previewFile?.id ?? activeFileId}
 						{entrypoint}
