@@ -60,7 +60,7 @@
         <SelectCheckbox {selection} label={project.name} class="absolute -top-2 -left-2 z-10 bg-[var(--color-surface)] shadow-sm" />
     {/if}
     <div class="flex items-center justify-center w-10 h-10 bg-indigo-50 dark:bg-indigo-500/10 rounded-md group-hover:scale-105 transition-transform pointer-events-none shrink-0 mr-3">
-        <Icon icon="mdi:folder-star" class="text-2xl text-indigo-500" />
+        <Icon icon="mdi:text-box-multiple" class="text-2xl text-indigo-500" />
     </div>
     <div class="min-w-0 w-full pointer-events-none pr-14">
         <p class="font-medium text-[var(--color-ink)] text-sm truncate">{project.name}</p>

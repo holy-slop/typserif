@@ -22,7 +22,7 @@
 
     const kindStyles: Record<TrashKind, { icon: string; color: string; label: string }> = {
         document: { icon: 'mdi:file-document', color: 'text-[var(--color-accent)]', label: 'Document' },
-        project: { icon: 'mdi:folder-star', color: 'text-indigo-500', label: 'Project' },
+        project: { icon: 'mdi:text-box-multiple', color: 'text-indigo-500', label: 'Project' },
         folder: { icon: 'mdi:folder', color: 'text-yellow-500', label: 'Folder' },
         file: { icon: 'mdi:file', color: 'text-green-500', label: 'File' }
     };
