@@ -41,7 +41,7 @@ pub async fn join_or_create(
         return (room.broadcast.clone(), false);
     }
     let broadcast = Arc::new(BroadcastGroup::new(awareness.clone(), BROADCAST_BUFFER).await);
-    let preview_updates = crate::compile::live::changes::watch_room(awareness.read().await.doc(), room_id);
+    let preview_updates = crate::compile::live::changes::watch_room(awareness.write().await.doc(), room_id);
     rooms.insert(room_id.to_string(), LiveRoom { broadcast: broadcast.clone(), connections: 1, _preview_updates: preview_updates });
     crate::realtime::live_documents::register(state, room_id, awareness).await;
     (broadcast, true)
