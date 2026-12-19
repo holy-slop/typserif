@@ -4,6 +4,7 @@
 FROM --platform=$BUILDPLATFORM oven/bun:alpine AS frontend-builder
 WORKDIR /app
 COPY package.json bun.lock* ./
+COPY patches ./patches
 RUN bun install
 COPY . .
 RUN bun run build

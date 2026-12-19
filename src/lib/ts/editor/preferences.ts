@@ -7,8 +7,7 @@ import { findEditorFont } from './fonts';
 import { spellCheckExtension } from './spellcheck';
 import { grammarCheckExtension } from './grammar/grammar-check';
 import type { EditorSettings } from './settings';
-import { vim } from '@replit/codemirror-vim';
-import { emacs } from '@replit/codemirror-emacs';
+import { emacsMode, vimMode } from './keybind-modes';
 
 export function editorPreferenceExtensions(settings: EditorSettings): Extension {
     const font = findEditorFont(settings.fontFamily);
@@ -16,10 +15,10 @@ export function editorPreferenceExtensions(settings: EditorSettings): Extension 
     let keybindMode: Extension = [];
     switch (settings.keybindMode) {
         case 'vim':
-            keybindMode = vim();
+            keybindMode = vimMode();
             break;
         case 'emacs':
-            keybindMode = emacs();
+            keybindMode = emacsMode();
             break;
     }
 

@@ -72,5 +72,8 @@
 	},
 	"overrides": {
 		"postcss-selector-parser": "6.1.6"
+	},
+	"patchedDependencies": {
+		"@replit/codemirror-emacs@6.1.0": "patches/@replit%2Fcodemirror-emacs@6.1.0.patch"
 	}
 }
