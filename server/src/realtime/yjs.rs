@@ -21,8 +21,8 @@ use crate::desktop::devices::{notify_devices_of_save, DeviceEvent};
 use crate::AppState;
 use crate::db::sql;
 
-struct YjsSaveTarget {
-    room_id: String,
+pub(crate) struct YjsSaveTarget {
+    pub(crate) room_id: String,
     row_id: String,
     project_id: Option<String>,
     owner_id: String,
@@ -45,24 +45,8 @@ async fn resolve_room(state: &AppState, room_id: &str, user_id: &Option<String>)
     if let Some(rest) = room_id.strip_prefix("project:") {
         let (project_id, file_id) = rest.split_once(':')?;
         let (project, role) = access::project_access(state, project_id, user_id).await?;
-        sqlx::query_as::<_, (String,)>(sql("SELECT id FROM project_files WHERE id = $1 AND project_id = $2"))
-            .bind(file_id)
-            .bind(project_id)
-            .fetch_optional(&state.db)
-            .await
-            .ok()??;
-
-        return Some(YjsRoom {
-            resource: Resource::Project(project_id.to_string()),
-            role,
-            save_target: YjsSaveTarget {
-                room_id: room_id.to_string(),
-                row_id: file_id.to_string(),
-                project_id: Some(project_id.to_string()),
-                owner_id: project.owner_id,
-                event: DeviceEvent::project(project_id),
-            },
-        });
+        let save_target = project_file_target(state, project_id, file_id, &project.owner_id).await?;
+        return Some(YjsRoom { resource: Resource::Project(project_id.to_string()), role, save_target });
     }
 
     let (document, role) = access::document_role(state, room_id, user_id).await?;
@@ -76,6 +60,22 @@ async fn resolve_room(state: &AppState, room_id: &str, user_id: &Option<String>)
             owner_id: document.owner_id,
             event: DeviceEvent::document(room_id),
         },
+    })
+}
+
+pub(crate) async fn project_file_target(state: &AppState, project_id: &str, file_id: &str, owner_id: &str) -> Option<YjsSaveTarget> {
+    sqlx::query_as::<_, (String,)>(sql("SELECT id FROM project_files WHERE id = $1 AND project_id = $2"))
+        .bind(file_id)
+        .bind(project_id)
+        .fetch_optional(&state.db)
+        .await
+        .ok()??;
+    Some(YjsSaveTarget {
+        room_id: crate::realtime::live_documents::project_file_room(project_id, file_id),
+        row_id: file_id.to_string(),
+        project_id: Some(project_id.to_string()),
+        owner_id: owner_id.to_string(),
+        event: DeviceEvent::project(project_id),
     })
 }
 
@@ -165,7 +165,7 @@ fn spawn_autosave(state: AppState, awareness: Arc<RwLock<Awareness>>, target: Yj
     });
 }
 
-async fn join_room(state: &AppState, room_id: &str, save_target: YjsSaveTarget) -> Arc<BroadcastGroup> {
+pub(crate) async fn join_room(state: &AppState, room_id: &str, save_target: YjsSaveTarget) -> Arc<BroadcastGroup> {
     if let Some(broadcast) = rooms::join_existing(state, room_id).await {
         return broadcast;
     }

@@ -56,6 +56,18 @@ fn is_read_only_frame(bytes: &[u8]) -> bool {
     saw_message
 }
 
+pub fn admit_frame(connection: &ClientConnection, bytes: &[u8], edited: &AtomicBool) -> bool {
+    if (connection.read_only && !is_read_only_frame(bytes)) || !connection.presence.allows(bytes) {
+        return false;
+    }
+    if let Some(user_id) = connection.user_id.as_deref().filter(|_| contains_document_change(bytes)) {
+        crate::drive::activity::note_live_edit(&connection.room_id, user_id);
+        edited.store(true, Ordering::SeqCst);
+    }
+    relay::forward_client_frame(&connection.state, &connection.room_id, bytes);
+    true
+}
+
 impl Stream for ViewerFilterStream {
     type Item = Result<Vec<u8>, yrs::sync::Error>;
 
@@ -69,15 +81,9 @@ impl Stream for ViewerFilterStream {
             }
             match futures_util::ready!(std::pin::Pin::new(&mut self.inner).poll_next(cx)) {
                 Some(Ok(axum::extract::ws::Message::Binary(bytes))) => {
-                    let connection = &self.connection;
-                    if (connection.read_only && !is_read_only_frame(&bytes)) || !connection.presence.allows(&bytes) {
+                    if !admit_frame(&self.connection, &bytes, &self.edited) {
                         continue;
                     }
-                    if let Some(user_id) = connection.user_id.as_deref().filter(|_| contains_document_change(&bytes)) {
-                        crate::drive::activity::note_live_edit(&connection.room_id, user_id);
-                        self.edited.store(true, Ordering::SeqCst);
-                    }
-                    relay::forward_client_frame(&self.connection.state, &self.connection.room_id, &bytes);
                     return std::task::Poll::Ready(Some(Ok(bytes.to_vec())));
                 }
                 Some(Ok(axum::extract::ws::Message::Close(_))) | None => return std::task::Poll::Ready(None),
@@ -88,7 +94,7 @@ impl Stream for ViewerFilterStream {
     }
 }
 
-async fn ask_for_missing_edits(broadcast: &BroadcastGroup, sink: &SocketSink) {
+pub async fn ask_for_missing_edits<S: futures_util::Sink<Vec<u8>> + Unpin>(broadcast: &BroadcastGroup, sink: &Mutex<S>) {
     let state_vector = broadcast.awareness().read().await.doc().transact().state_vector();
     let request = Message::Sync(SyncMessage::SyncStep1(state_vector)).encode_v1();
     let _ = sink.lock().await.send(request).await;

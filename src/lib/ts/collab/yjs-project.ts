@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { WebsocketProvider } from 'y-websocket';
+import { ProjectSocket, type ProjectFileProvider } from './project-socket';
 import { localAwarenessUser } from './awareness-user';
 import { trackSync } from './sync-status';
 import { clearPresence, publishPresence, type PresenceSource } from './presence';
@@ -10,7 +10,7 @@ export interface OpenFile {
 	path: string;
 	doc: Y.Doc;
 	text: Y.Text;
-	provider: WebsocketProvider;
+	provider: ProjectFileProvider;
 	undoManager: Y.UndoManager;
 }
 
@@ -18,26 +18,27 @@ const open = new Map<string, OpenFile>();
 const reviewWatchers = new Map<string, () => void>();
 const syncTrackers = new Map<string, () => void>();
 let projectId: string | null = null;
+let socket: ProjectSocket | null = null;
 let activeFileId: string | null = null;
 
 const TEXT_NAME = 'typst';
 
 export function setProject(id: string) {
+	if (projectId === id && socket) return;
+	socket?.destroy();
 	projectId = id;
+	const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+	socket = new ProjectSocket(`${protocol}//${window.location.host}/yjs/project/${id}`);
 }
 
 export function openFile(fileId: string, path: string): OpenFile {
 	const existing = open.get(fileId);
 	if (existing) return existing;
-	if (!projectId) throw new Error('Project not set');
+	if (!projectId || !socket) throw new Error('Project not set');
 
 	const doc = new Y.Doc();
 	const text = doc.getText(TEXT_NAME);
-
-	const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-	const host = window.location.host;
-
-	const provider = new WebsocketProvider(`${protocol}//${host}/yjs`, `project:${projectId}:${fileId}`, doc);
+	const provider = socket.open(fileId, doc);
 
 	provider.awareness.setLocalStateField('user', localAwarenessUser());
 	provider.awareness.setLocalStateField('activeFile', activeFileId);
@@ -103,6 +104,8 @@ export function cleanupProject() {
 	for (const fileId of Array.from(open.keys())) {
 		closeFile(fileId);
 	}
+	socket?.destroy();
+	socket = null;
 	projectId = null;
 	activeFileId = null;
 	clearPresence();
