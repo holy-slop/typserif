@@ -1,11 +1,13 @@
 import { derived, get, writable } from 'svelte/store';
 import type { BeforeNavigate } from '$app/navigation';
 import type * as Y from 'yjs';
-import type { WebsocketProvider } from 'y-websocket';
+import type { ObservableV2 } from 'lib0/observable';
 import { userStore } from '../account/auth';
 import { RESTORED_ORIGIN, UnsavedEditsBackup } from './unsaved-edits';
 
 type FileSync = { status: string; unsaved: boolean };
+type SyncEvents = { status: (event: { status: string }) => void; sync: (synced: boolean) => void };
+type SyncProvider = ObservableV2<SyncEvents> & { synced: boolean; wsconnected: boolean; ws: WebSocket | null; wsUnsuccessfulReconnects: number };
 
 const SESSION_CHECK_AFTER_ATTEMPTS = 5;
 const SEND_CHECK_INTERVAL_MS = 250;
@@ -43,7 +45,7 @@ async function checkSession() {
 	checkingSession = false;
 }
 
-export function trackSync(key: string, room: string, doc: Y.Doc, provider: WebsocketProvider): () => void {
+export function trackSync(key: string, room: string, doc: Y.Doc, provider: SyncProvider): () => void {
 	fileStates.update((states) => new Map(states).set(key, { status: 'connecting', unsaved: false }));
 	let sendCheck: ReturnType<typeof setInterval> | undefined;
 	const backup = new UnsavedEditsBackup(get(userStore)?.id ?? 'guest', room, doc);
