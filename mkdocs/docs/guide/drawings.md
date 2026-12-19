@@ -52,6 +52,8 @@ The drawing's menu shows what to write. If you rename or move the drawing, chang
 
 Documents and projects can use the drawings of their owner: your drawings in your documents, a team's drawings in the team's documents. People who can edit a document only see drawings that are shared with them; people who read it see the drawings it uses.
 
+**New drawing** in the editor of someone else's document or project puts the drawing in their drive, next to the document, and inserts its path. That needs a shared folder that lets you add files; for a document shared on its own, ask the owner to make the drawing.
+
 Pictures saved by earlier versions of Typserif as separate `.svg` and `.png` files in your drive are moved to the trash the next time you open the drawing.
 
 ## Public image links

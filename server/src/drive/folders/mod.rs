@@ -6,7 +6,7 @@ use axum::{
     Json,
 };
 use axum_extra::extract::cookie::SignedCookieJar;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
@@ -78,13 +78,13 @@ pub async fn create_folder(
 ) -> Result<Json<Folder>, (StatusCode, String)> {
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
-    crate::sharing::access::require_owned_folder(&state, &payload.parent_id, &user_id).await?;
+    let owner_id = crate::sharing::access::owner_for_new_item(&state, &payload.parent_id, &user_id).await?;
 
     let folder_id = Uuid::new_v4().to_string();
 
     sqlx::query(sql("INSERT INTO folders (id, owner_id, parent_id, name) VALUES ($1, $2, $3, $4)"))
     .bind(&folder_id)
-    .bind(&user_id)
+    .bind(&owner_id)
     .bind(&payload.parent_id)
     .bind(&payload.name)
     .execute(&state.db)
@@ -100,6 +100,27 @@ pub async fn create_folder(
     Ok(Json(folder))
 }
 
+#[derive(Serialize)]
+pub struct FolderRights {
+    role: &'static str,
+    can_create: bool,
+    can_delete: bool,
+}
+
+/// What the signed-in user may do in a folder, so the drive can offer only the actions the server allows.
+pub async fn folder_rights(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    jar: SignedCookieJar,
+) -> Result<Json<FolderRights>, (StatusCode, String)> {
+    let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
+        .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
+    let access = crate::sharing::access::folder_access(&state, &id, &user_id)
+        .await
+        .ok_or((StatusCode::NOT_FOUND, "Folder not found".to_string()))?;
+    Ok(Json(FolderRights { role: access.role.as_str(), can_create: access.can_create, can_delete: access.can_delete }))
+}
+
 pub async fn delete_folder(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -109,7 +130,7 @@ pub async fn delete_folder(
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
     let deleted_by = session.map(|axum::Extension(active)| active.user_id).unwrap_or_else(|| user_id.clone());
-    crate::trash::move_to_trash(&state, crate::trash::TrashKind::Folder, &id, &user_id, &deleted_by).await?;
+    crate::trash::move_to_trash_as(&state, crate::trash::TrashKind::Folder, &id, &user_id, &deleted_by).await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

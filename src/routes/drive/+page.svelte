@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fetchFolderAccess, noFolderRights, type FolderRights } from '#lib/ts/sharing/folder-rights';
     import { brandingStore } from '#lib/ts/themes/branding';
     import { goto } from '$app/navigation';
     import { onMount, untrack } from 'svelte';
@@ -178,6 +179,8 @@
         if (res.ok) {
             showCreateFolderModal = false;
             loadDocs();
+        } else {
+            alert((await res.text()) || 'The folder could not be made');
         }
     }
 
@@ -245,6 +248,8 @@
             const doc = await res.json();
             showCreateModal = false;
             goto(`/doc/${doc.id}`);
+        } else {
+            alert((await res.text()) || 'The document could not be made');
         }
     }
 
@@ -282,6 +287,8 @@
             const project = await res.json();
             showCreateProjectModal = false;
             goto(`/project/${project.id}`);
+        } else {
+            alert((await res.text()) || 'The project could not be made');
         }
     }
 
@@ -438,6 +445,23 @@
     let workspaceName = $derived($activeTeamStore?.name ?? 'Home');
     let canChangeWorkspace = $derived($activeTeamStore?.role !== 'viewer');
     let ownDriveReadOnly = $derived(browsingSharedFolder || !canChangeWorkspace);
+
+    // A folder share may let editors add items here and delete them; the server decides, the drive only offers what it allows.
+    let sharedFolderRights = $state<FolderRights>({ ...noFolderRights });
+    $effect(() => {
+        const folderId = browsingSharedFolder ? currentFolderId : null;
+        sharedFolderRights = { ...noFolderRights };
+        if (!folderId) return;
+        let current = true;
+        fetchFolderAccess(folderId).then((access) => {
+            if (current && access) sharedFolderRights = { can_create: access.can_create, can_delete: access.can_delete };
+        });
+        return () => {
+            current = false;
+        };
+    });
+    let canCreateHere = $derived(!inStarred && !inSharedDrive && (browsingSharedFolder ? sharedFolderRights.can_create : canChangeWorkspace));
+    let canDeleteHere = $derived(browsingSharedFolder ? sharedFolderRights.can_delete : undefined);
 
     function canShareItem(item: { effective_role?: string | null }) {
         const editingRoles = ['owner', 'editor'];
@@ -622,7 +646,8 @@
             <DriveHeader
                 title={headerTitle}
                 {folderPath}
-                showActions={!inStarred && !inSharedDrive && !browsingSharedFolder && canChangeWorkspace}
+                showActions={canCreateHere}
+                canImportGit={!browsingSharedFolder}
                 showPath={browsingSharedFolder}
                 rootLabel={browsingSharedFolder ? 'Shared with me' : workspaceName}
                 rootIcon={browsingSharedFolder ? 'mdi:account-multiple-outline' : $activeTeamStore ? teamIcon($activeTeamStore.icon) : 'mdi:home-outline'}
@@ -734,6 +759,7 @@
                     <DriveListView
                         entries={listEntries}
                         readOnly={ownDriveReadOnly}
+                        canDelete={canDeleteHere}
                         canShare={canShareItem}
                         {dragOverFolderId}
                         setDragOverFolderId={(id) => dragOverFolderId = id}
@@ -755,6 +781,7 @@
                         documents={visibleDocuments}
                         files={visibleFiles}
                         readOnly={ownDriveReadOnly}
+                        canDelete={canDeleteHere}
                         canShare={canShareItem}
                         {dragOverFolderId}
                         setDragOverFolderId={(id) => dragOverFolderId = id}

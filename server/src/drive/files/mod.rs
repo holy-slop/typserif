@@ -67,7 +67,7 @@ pub async fn upload_file_global(
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
 
-    crate::sharing::access::require_owned_folder(&state, &query.folder_id, &user_id).await?;
+    let owner_id = crate::sharing::access::owner_for_new_item(&state, &query.folder_id, &user_id).await?;
 
     let mut uploaded_files = vec![];
     let mut library_fonts = vec![];
@@ -85,14 +85,14 @@ pub async fn upload_file_global(
             }
         }
 
-        crate::accounts::storage::ensure_room(&state, &user_id, data.len() as i64).await?;
+        crate::accounts::storage::ensure_room(&state, &owner_id, data.len() as i64).await?;
 
         let file_id = Uuid::new_v4().to_string();
 
         let stored = state.file_storage.store(data).await?;
         sqlx::query(sql("INSERT INTO files (id, owner_id, folder_id, name, mime_type, data, size_bytes, storage_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"))
             .bind(&file_id)
-            .bind(&user_id)
+            .bind(&owner_id)
             .bind(&query.folder_id)
             .bind(&file_name)
             .bind(&content_type)
@@ -182,7 +182,7 @@ pub async fn delete_file(
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
     let deleted_by = session.map(|axum::Extension(active)| active.user_id).unwrap_or_else(|| user_id.clone());
-    crate::trash::move_to_trash(&state, crate::trash::TrashKind::File, &id, &user_id, &deleted_by).await?;
+    crate::trash::move_to_trash_as(&state, crate::trash::TrashKind::File, &id, &user_id, &deleted_by).await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

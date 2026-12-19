@@ -440,7 +440,7 @@
 {/if}
 
 {#if canEdit}
-	<InsertDialogs {imageLibrary} imageFormat={isLatexFile ? latexImageFormat : typstImageFormat} {activePath} />
+	<InsertDialogs {projectId} {imageLibrary} imageFormat={isLatexFile ? latexImageFormat : typstImageFormat} {activePath} />
 {/if}
 
 {#if showCitations}

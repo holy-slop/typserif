@@ -63,7 +63,14 @@ An administrator can turn each format off or limit how many links each person ca
 
 Sharing a folder gives the person the same role on everything inside it, including things added later. If they also have a role on an item inside, the stronger of the two applies.
 
-Shared folders are read-only in the other person's drive: they can open and edit what is inside, depending on their role, but cannot upload, move or delete items there.
+Shared folders are read-only in the other person's drive at first: they can open and edit what is inside, depending on their role, but cannot upload, move or delete items there.
+
+When you share a folder with an editor, you can also turn on:
+
+- **Add files**: they can create documents, drawings, projects and folders in the folder and its subfolders, and upload files there. What they add belongs to you and counts toward your storage, so it stays in the folder and is shared like the rest of it.
+- **Delete files**: they can move items in the folder and its subfolders to your trash. You can restore them from there.
+
+Change these later on the person's row in **Share**. They do nothing for suggesters and viewers.
 
 ## Document files
 

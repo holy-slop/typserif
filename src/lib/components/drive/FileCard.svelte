@@ -7,9 +7,10 @@
     import SelectCheckbox from './SelectCheckbox.svelte';
     import type { ItemSelection } from '#lib/ts/drive/selection.svelte';
 
-    let { file, deleteFile, openRename, openPreview, openInfo = undefined, onReplaced = undefined, readOnly = false, selection = undefined }: {
+    let { file, deleteFile, openRename, openPreview, openInfo = undefined, onReplaced = undefined, readOnly = false, canDelete = undefined, selection = undefined }: {
         file: any;
         readOnly?: boolean;
+        canDelete?: boolean;
         deleteFile: (id: string, name: string) => void;
         openRename: (id: string, name: string, type: 'file') => void;
         openPreview: (file: any) => void;
@@ -98,6 +99,8 @@
                 >
                     <Icon icon="mdi:pencil-outline" class="text-lg" />
                 </button>
+                {/if}
+                {#if canDelete ?? !readOnly}
                 <button
                     aria-label="Delete file"
                     title="Delete file"

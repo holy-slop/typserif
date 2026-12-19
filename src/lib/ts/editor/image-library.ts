@@ -77,6 +77,12 @@ interface DrawingImage {
     png_name: string | null;
 }
 
+/** The name a document or project uses for one of its drawings: the drawing's folder path and title in the owner's drive. */
+export async function drawingReference(query: string, drawingId: string): Promise<string | null> {
+    const drawings = await fetchJson<DrawingImage[]>(`/api/drawings/images?${query}`, 'Failed to load drawings.').catch(() => []);
+    return drawings.find((drawing) => drawing.id === drawingId)?.path ?? null;
+}
+
 async function drawingImages(query: string): Promise<PickerImage[]> {
     const drawings = await fetchJson<DrawingImage[]>(`/api/drawings/images?${query}`, 'Failed to load drawings.').catch(() => []);
     return drawings.flatMap((drawing) => {

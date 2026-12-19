@@ -49,7 +49,7 @@ pub(crate) fn is_text_path(path: &str) -> bool {
         .any(|ext| lower.ends_with(ext))
 }
 
-fn can_edit_role(role: &str) -> bool {
+pub(crate) fn can_edit_role(role: &str) -> bool {
     matches!(role, "owner" | "editor")
 }
 

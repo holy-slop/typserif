@@ -154,6 +154,12 @@ pub struct CreateDocumentRequest {
     pub content: Option<String>,
     #[serde(default)]
     pub language: Option<String>,
+    /// For a drawing made from a document's editor: the document it is drawn for, so it lands where that document finds it.
+    #[serde(default)]
+    pub for_document_id: Option<String>,
+    /// For a drawing made from a project's editor: the project it is drawn for.
+    #[serde(default)]
+    pub for_project_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

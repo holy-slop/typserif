@@ -4,7 +4,7 @@
     import { insertAtCursor, insertBlock, relativePathTo } from '#lib/ts/editor/insert';
     import { symbolCategories, type PickerCharacter } from '#lib/ts/editor/symbols';
     import { emojiCategories } from '#lib/ts/editor/emoji';
-    import { latexImageFormat, type ImageCodeFormat, type ImageLibrary } from '#lib/ts/editor/image-library';
+    import { drawingReference, latexImageFormat, type ImageCodeFormat, type ImageLibrary } from '#lib/ts/editor/image-library';
     import { buildTableCode, emptyGrid, findTableAt, type FoundTable, type TableGrid } from '#lib/ts/editor/table-grid';
     import TableEditorModal from './TableEditorModal.svelte';
     import PromptModal from '#lib/components/PromptModal.svelte';
@@ -15,8 +15,9 @@
     import InsertDocumentModal from './InsertDocumentModal.svelte';
     import CharacterPickerModal from './CharacterPickerModal.svelte';
 
-    let { docId = undefined, imageLibrary, imageFormat, activePath = '' }: {
+    let { docId = undefined, projectId = undefined, imageLibrary, imageFormat, activePath = '' }: {
         docId?: string;
+        projectId?: string;
         imageLibrary: ImageLibrary;
         imageFormat: ImageCodeFormat;
         activePath?: string;
@@ -70,7 +71,8 @@
         const response = await fetch('/api/docs', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: name, language: 'drawing' })
+            // The server puts the drawing where this document or project finds it: beside it when someone else owns it.
+            body: JSON.stringify({ title: name, language: 'drawing', for_document_id: docId, for_project_id: projectId })
         });
         if (!response.ok) {
             alert((await response.text()) || 'The drawing could not be made');
@@ -80,7 +82,9 @@
         const drawingTitle = drawing.title ?? name;
         window.open(`/drawing/${drawing.id}`, '_blank', 'noopener');
         if (imageFormat.buildDrawing) {
-            insertAsBlock(imageFormat.buildDrawing(drawingTitle, imageFormat.defaultWidth), imageFormat.drawingImport);
+            const owner = docId ? `document_id=${encodeURIComponent(docId)}` : projectId ? `project_id=${encodeURIComponent(projectId)}` : null;
+            const reference = (owner && (await drawingReference(owner, drawing.id))) || drawingTitle;
+            insertAsBlock(imageFormat.buildDrawing(reference, imageFormat.defaultWidth), imageFormat.drawingImport);
             return;
         }
         insertAsBlock(imageFormat.build(imageFileName(drawingTitle, 'png'), imageFormat.defaultWidth));

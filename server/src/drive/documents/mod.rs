@@ -92,6 +92,36 @@ pub async fn list_documents(
     Ok(Json(docs))
 }
 
+/// The folder a drawing made from the editor of `for_document_id` or `for_project_id` goes in, if one is named.
+/// Compiles look drawings up among the item owner's drawings, so a drawing for someone else's item goes beside that item
+/// (which takes a folder share that lets the user create there). A drawing for the user's own item stays at the top level.
+async fn drawing_home(state: &AppState, payload: &CreateDocumentRequest, user_id: &str) -> Result<Option<Option<String>>, (StatusCode, String)> {
+    let user = Some(user_id.to_string());
+    let (owner_id, folder_id, can_edit) = if let Some(document_id) = &payload.for_document_id {
+        let (document, role) = crate::sharing::access::document_role(state, document_id, &user)
+            .await
+            .ok_or((StatusCode::NOT_FOUND, "Document not found".to_string()))?;
+        (document.owner_id, document.folder_id, role.can_edit())
+    } else if let Some(project_id) = &payload.for_project_id {
+        let (project, role) = crate::drive::projects::project_role(state, project_id, &user)
+            .await
+            .ok_or((StatusCode::NOT_FOUND, "Project not found".to_string()))?;
+        (project.owner_id, project.folder_id, crate::drive::projects::can_edit_role(&role))
+    } else {
+        return Ok(None);
+    };
+    if !can_edit {
+        return Err(crate::sharing::access::forbidden());
+    }
+    if owner_id == user_id {
+        return Ok(Some(None));
+    }
+    match folder_id {
+        Some(folder_id) => Ok(Some(Some(folder_id))),
+        None => Err((StatusCode::FORBIDDEN, "Only the owner can add drawings here. Ask them to share its folder with you and let you add files.".to_string())),
+    }
+}
+
 #[axum::debug_handler]
 pub async fn create_document(
     State(state): State<AppState>,
@@ -100,10 +130,14 @@ pub async fn create_document(
 ) -> Result<Json<Document>, (StatusCode, String)> {
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
-    crate::sharing::access::require_owned_folder(&state, &payload.folder_id, &user_id).await?;
+    let language = latex::parse_language(payload.language.as_deref())?;
+    let folder_id = match drawing_home(&state, &payload, &user_id).await? {
+        Some(folder_id) if language == latex::DRAWING_LANGUAGE => folder_id,
+        _ => payload.folder_id.clone(),
+    };
+    let owner_id = crate::sharing::access::owner_for_new_item(&state, &folder_id, &user_id).await?;
 
     let doc_id = Uuid::new_v4().to_string();
-    let language = latex::parse_language(payload.language.as_deref())?;
 
     let content = match payload.content.as_deref() {
         Some(file) if language == latex::DRAWING_LANGUAGE => {
@@ -111,17 +145,17 @@ pub async fn create_document(
         }
         initial_text => encode_text_blob(initial_text.unwrap_or(latex::starter_text(language))),
     };
-    crate::accounts::storage::ensure_room(&state, &user_id, content.len() as i64).await?;
+    crate::accounts::storage::ensure_room(&state, &owner_id, content.len() as i64).await?;
     let title = if language == latex::DRAWING_LANGUAGE {
-        crate::drive::drawing_names::free_title(&state, &user_id, payload.folder_id.as_deref(), &payload.title).await
+        crate::drive::drawing_names::free_title(&state, &owner_id, folder_id.as_deref(), &payload.title).await
     } else {
         payload.title.clone()
     };
 
     sqlx::query(sql("INSERT INTO documents (id, owner_id, folder_id, title, content, language) VALUES ($1, $2, $3, $4, $5, $6)"))
     .bind(&doc_id)
-    .bind(&user_id)
-    .bind(&payload.folder_id)
+    .bind(&owner_id)
+    .bind(&folder_id)
     .bind(&title)
     .bind(&content)
     .bind(language)
@@ -232,7 +266,7 @@ pub async fn delete_document(
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
     let deleted_by = session.map(|axum::Extension(active)| active.user_id).unwrap_or_else(|| user_id.clone());
-    crate::trash::move_to_trash(&state, crate::trash::TrashKind::Document, &id, &user_id, &deleted_by).await?;
+    crate::trash::move_to_trash_as(&state, crate::trash::TrashKind::Document, &id, &user_id, &deleted_by).await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

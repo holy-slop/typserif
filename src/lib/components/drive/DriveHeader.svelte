@@ -11,6 +11,7 @@
         title,
         folderPath,
         showActions,
+        canImportGit = true,
         showPath = false,
         rootLabel = 'Home',
         rootIcon = 'mdi:home-outline',
@@ -35,6 +36,7 @@
         title: string;
         folderPath: FolderCrumb[];
         showActions: boolean;
+        canImportGit?: boolean;
         showPath?: boolean;
         rootLabel?: string;
         rootIcon?: string;
@@ -72,7 +74,7 @@
         { label: 'File', description: '.docx, .tex, .md, .html', icon: 'mdi:file-import', color: 'text-purple-500', busy: isImporting, action: () => onImport() },
         { label: 'Word, Google Docs or Notion', description: 'as a project with pictures', icon: 'mdi:file-word-outline', color: 'text-blue-500', action: () => onImportDocument() },
         ...($zipImportEnabledStore ? [{ label: 'ZIP archive', description: 'as a project', icon: 'mdi:folder-zip-outline', color: 'text-amber-500', action: () => onImportZip() }] : []),
-        { label: 'Git repository', description: 'GitHub, GitLab, Git', icon: 'mdi:git', color: 'text-orange-500', action: () => onImportGit() }
+        ...(canImportGit ? [{ label: 'Git repository', description: 'GitHub, GitLab, Git', icon: 'mdi:git', color: 'text-orange-500', action: () => onImportGit() }] : [])
     ]);
 
     function handleWindowClick(e: MouseEvent) {

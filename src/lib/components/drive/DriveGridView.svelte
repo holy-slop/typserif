@@ -11,7 +11,7 @@
     type ItemType = 'document' | 'folder' | 'file' | 'project';
 
     let {
-        folders, projects, documents, files = [], readOnly = false, canShare = () => false, dragOverFolderId, setDragOverFolderId, activeMenu, setActiveMenu,
+        folders, projects, documents, files = [], readOnly = false, canDelete = undefined, canShare = () => false, dragOverFolderId, setDragOverFolderId, activeMenu, setActiveMenu,
         navigateToFolder, handleDrop, openInfo, openRename, openDelete, shareItem, duplicate, changeFolderColor, replaceFile, openPreview, selectionFor
     }: {
         folders: any[];
@@ -19,6 +19,7 @@
         documents: any[];
         files?: any[];
         readOnly?: boolean;
+        canDelete?: boolean;
         canShare?: (item: any) => boolean;
         dragOverFolderId: string | null;
         setDragOverFolderId: (id: string | null) => void;
@@ -57,6 +58,7 @@
                     changeColor={changeFolderColor}
                     {openInfo}
                     {readOnly}
+                    {canDelete}
                     canShare={canShare(folder)}
                     selection={selectionFor('folder', folder)}
                 />
@@ -72,6 +74,7 @@
                     duplicateProject={(id) => duplicate(id, 'project')}
                     {shareItem}
                     {readOnly}
+                    {canDelete}
                     canShare={canShare(project)}
                     selection={selectionFor('project', project)}
                 />
@@ -95,6 +98,7 @@
                     deleteDoc={(id, name) => openDelete(id, 'document', name)}
                     duplicateDoc={(id) => duplicate(id, 'document')}
                     {readOnly}
+                    {canDelete}
                     canShare={canShare(doc)}
                     selection={selectionFor('document', doc)}
                 />
@@ -108,6 +112,7 @@
                     onReplaced={replaceFile}
                     {openPreview}
                     {readOnly}
+                    {canDelete}
                     selection={selectionFor('file', file)}
                 />
             {/each}
