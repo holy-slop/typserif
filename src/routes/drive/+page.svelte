@@ -131,7 +131,7 @@
         const address = driveLocationUrl({ view, folderId: currentFolderId, ownerId: null });
         if (address === shownAddress) return;
         shownAddress = address;
-        goto(address, { replaceState: openingLocation, keepFocus: true, noScroll: true });
+        goto(address, { replace: openingLocation, reset: false });
     }
 
     function showFolderPath(path: FolderPath) {
