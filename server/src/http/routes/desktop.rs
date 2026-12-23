@@ -21,6 +21,7 @@ pub fn routes() -> Router<AppState> {
         .route("/documents/{id}", get(desktop::documents::pull_document).put(desktop::documents::push_document).delete(desktop::documents::delete_document).patch(desktop::documents::move_document))
         .route("/documents/{id}/file", get(desktop::document_files::pull_document_file))
         .route("/shared", get(desktop::documents::list_shared))
+        .route("/sync-list", get(desktop::sync_list::sync_list))
         .route("/drawings", get(desktop::drawings::list_drawings))
         .route("/fonts/policy", get(fonts::policy::own_policy))
         .route("/fonts/google", get(fonts::handlers::search_google))

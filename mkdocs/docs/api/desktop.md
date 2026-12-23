@@ -77,6 +77,7 @@ Tokens are stored hashed. Signing out with `POST /api/desktop/auth/logout`, or r
 | `PATCH` | `/api/desktop/documents/{id}` | Move a document. |
 | `DELETE` | `/api/desktop/documents/{id}` | Move a document to the trash. |
 | `GET` | `/api/desktop/shared` | Documents and projects shared with the account. |
+| `GET` | `/api/desktop/sync-list` | Every folder, document, project and drawing of the space, without thumbnails. Add `?shared=true` for the items shared with the account. |
 
 ### Versions, comments and suggestions
 
