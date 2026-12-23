@@ -39,7 +39,7 @@ fn clean_name(name: &str) -> Result<String, ApiError> {
 }
 
 async fn load_project(state: &AppState, project_id: &str) -> Result<Project, ApiError> {
-    sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1"))
+    sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at FROM projects WHERE id = $1"))
         .bind(project_id)
         .fetch_one(&state.db)
         .await

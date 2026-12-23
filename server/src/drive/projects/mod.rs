@@ -93,7 +93,7 @@ pub async fn project_role(
     user_id_opt: &Option<String>,
 ) -> Option<(Project, String)> {
     let project = sqlx::query_as::<_, Project>(
-        sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, link_password_hash, link_expires_at, created_at, updated_at FROM projects WHERE id = $1 AND deleted_at IS NULL")
+        sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, link_password_hash, link_expires_at, created_at, updated_at FROM projects WHERE id = $1 AND deleted_at IS NULL")
     )
     .bind(project_id)
     .fetch_optional(&state.db)

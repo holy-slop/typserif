@@ -132,8 +132,29 @@
         }
     }
 
+    let listedPlace: string | null = null;
+    let latestLoad = 0;
+
+    function startLoading(place: string) {
+        if (place !== listedPlace) {
+            folders = [];
+            projects = [];
+            documents = [];
+            files = [];
+            listedPlace = null;
+            loading = true;
+        }
+        latestLoad += 1;
+        return latestLoad;
+    }
+
+    async function readList(response: Response, previous: any[]): Promise<any[]> {
+        return response.ok ? response.json() : previous;
+    }
+
     async function loadDocs() {
-        loading = true;
+        const place = `${$activeTeamStore?.id ?? ''}/${currentFolderId ?? ''}`;
+        const load = startLoading(place);
         try {
             const folderQuery = currentFolderId ? `?parent_id=${currentFolderId}` : '';
             const docQuery = currentFolderId ? `?folder_id=${currentFolderId}` : '';
@@ -146,20 +167,17 @@
                 fetch(`/api/files${fileQuery}`)
             ]);
             
-            if (resFolders.ok) {
-                folders = await resFolders.json();
-            }
-            if (resProjects.ok) {
-                projects = await resProjects.json();
-            }
-            if (resDocs.ok) {
-                documents = await resDocs.json();
-            }
-            if (resFiles.ok) {
-                files = await resFiles.json();
-            }
+            const lists = await Promise.all([
+                readList(resFolders, folders),
+                readList(resProjects, projects),
+                readList(resDocs, documents),
+                readList(resFiles, files)
+            ]);
+            if (load !== latestLoad) return;
+            [folders, projects, documents, files] = lists;
+            listedPlace = place;
         } finally {
-            loading = false;
+            if (load === latestLoad) loading = false;
         }
     }
 
@@ -257,7 +275,7 @@
         loading = true;
         view = 'drive';
         teamsRequest ??= refreshTeams();
-        await teamsRequest;
+        if (folderId || ownerId || $activeTeamStore) await teamsRequest;
         const path = folderId ? await fetchFolderPath(folderId) : null;
         if (address !== shownAddress) return;
         openingLocation = true;

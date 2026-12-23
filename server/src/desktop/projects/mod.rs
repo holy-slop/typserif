@@ -104,7 +104,7 @@ pub async fn create_project(
     .await
     .map_err(crate::http::server_errors::hidden)?;
 
-    let project = sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1"))
+    let project = sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at FROM projects WHERE id = $1"))
     .bind(&project_id)
     .fetch_one(&state.db)
     .await

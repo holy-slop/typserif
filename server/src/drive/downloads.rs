@@ -187,7 +187,7 @@ async fn folder_entries(state: &AppState, root_id: &str, root_name: &str, owner_
         }
 
         let projects = sqlx::query_as::<_, Project>(
-            sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE COALESCE(folder_id, '') = $1 AND owner_id = $2 AND deleted_at IS NULL ORDER BY name ASC")
+            sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at FROM projects WHERE COALESCE(folder_id, '') = $1 AND owner_id = $2 AND deleted_at IS NULL ORDER BY name ASC")
         )
         .bind(&folder_id)
         .bind(owner_id)
