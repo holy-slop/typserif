@@ -91,6 +91,7 @@ The outline lists the headings of a Typst or LaTeX document on the left side of 
 - Use the arrow next to a heading to fold its subsections, or the button at the top to fold or unfold all of them.
 - Type in **Filter headings** to find a heading in a long document.
 - With the outline focused, the up and down arrow keys move between headings, left and right fold and unfold, and Enter jumps.
+- Drag a heading to move its whole section, with everything under it, to another place. With the keyboard, press ++alt+up++ or ++alt+down++. Comments inside a moved section lose their place in the text.
 - Drag the right edge of the outline to make it wider or narrower.
 
 Turn it on or off with the **Outline** button in the top bar or **View → Outline**. The app remembers your choice for documents and projects. In a project it also works for Markdown files, see [Document outline](projects.md#document-outline).

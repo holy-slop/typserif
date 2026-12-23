@@ -3,6 +3,7 @@
 	import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
 	import type * as Y from 'yjs';
 	import { hasOutline, parseOutline, type OutlineEntry } from '#lib/ts/editor/outline';
+	import { OutlineDrag } from '#lib/ts/editor/outline-drag.svelte';
 	import { currentRowKey, outlineRows, parentKeys, visibleRows, type OutlineRow } from '#lib/ts/editor/outline-tree';
 	import { editorViewStore, outlineVisibleStore, outlineWidthStore } from '#lib/ts/store';
 
@@ -30,6 +31,13 @@
 	let shown = $derived(visibleRows(rows, collapsed, filter));
 	let currentKey = $derived(currentRowKey(rows, shown, cursorOffset));
 	let allCollapsed = $derived(parentKeys(rows).length > 0 && parentKeys(rows).every((key) => collapsed.has(key)));
+
+	const drag = new OutlineDrag({ view: () => $editorViewStore, filePath: () => filePath, entries: () => entries });
+
+	function dropLine(row: OutlineRow, next: OutlineRow | undefined) {
+		if (drag.isLineAbove(row.entry)) return 'shadow-[inset_0_2px_0_var(--color-accent)]';
+		return drag.isLineBelow(next?.entry) ? 'shadow-[inset_0_-2px_0_var(--color-accent)]' : '';
+	}
 
 	$effect(() => {
 		const source = text;
@@ -103,7 +111,9 @@
 
 	function handleKey(event: KeyboardEvent, row: OutlineRow) {
 		const index = shown.findIndex((candidate) => candidate.key === row.key);
-		if (event.key === 'ArrowDown' && index < shown.length - 1) focusRow(shown[index + 1].key);
+		if (event.altKey && event.key === 'ArrowUp') drag.moveBeside(row.entry, 'up');
+		else if (event.altKey && event.key === 'ArrowDown') drag.moveBeside(row.entry, 'down');
+		else if (event.key === 'ArrowDown' && index < shown.length - 1) focusRow(shown[index + 1].key);
 		else if (event.key === 'ArrowUp' && index > 0) focusRow(shown[index - 1].key);
 		else if (event.key === 'ArrowRight' && row.hasChildren && collapsed.has(row.key)) toggle(row);
 		else if (event.key === 'ArrowLeft' && row.hasChildren && !collapsed.has(row.key)) toggle(row);
@@ -161,7 +171,7 @@
 		{:else if shown.length === 0}
 			<p class="px-3 py-2 text-xs text-[var(--color-ink-muted)]">No headings match.</p>
 		{/if}
-		{#each shown as row (row.key)}
+		{#each shown as row, index (row.key)}
 			{@const isCollapsed = collapsed.has(row.key)}
 			<div
 				data-key={row.key}
@@ -173,7 +183,12 @@
 				onclick={() => jump(row)}
 				onkeydown={(event) => handleKey(event, row)}
 				title={row.entry.title}
-				class="mx-1 flex cursor-pointer items-center gap-0.5 rounded py-1 pr-2 text-sm transition-colors hover:bg-[var(--color-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/40 {rowClass(row)}"
+				draggable={$editorViewStore !== null && !filter}
+				ondragstart={(event) => drag.start(event, row.entry)}
+				ondragover={(event) => drag.over(event, row.entry, shown[index + 1]?.entry)}
+				ondrop={(event) => drag.drop(event)}
+				ondragend={() => drag.end()}
+				class="{drag.dragged === row.entry.offset ? 'opacity-40' : ''} {dropLine(row, shown[index + 1])} mx-1 flex cursor-pointer items-center gap-0.5 rounded py-1 pr-2 text-sm transition-colors hover:bg-[var(--color-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/40 {rowClass(row)}"
 				style="padding-left: {0.25 + (filter ? 0 : row.level) * INDENT_REM}rem"
 			>
 				{#if row.hasChildren && !filter}
