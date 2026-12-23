@@ -55,6 +55,9 @@
 	import { startsImageCall } from '#lib/ts/editor/image-edit';
 	import PageMarkTracker from '#lib/components/preview/PageMarkTracker.svelte';
 	import { previewTypingKeys } from '#lib/ts/preview/live/typing-keys';
+	import LabelRenameDialog from '#lib/components/editor/LabelRenameDialog.svelte';
+	import { LabelTools } from '#lib/ts/editor/labels/label-tools.svelte';
+	import { documentLabelSource } from '#lib/ts/editor/labels/document-label-source';
 
 	const DRAFT_KEY = 'main';
 
@@ -66,10 +69,10 @@
 	let textLoaded = $state(false);
 	let documentTitle = $state('Untitled Document');
 	let role = $state<DocumentRole>('viewer');
+	let driveHref = $state('/drive');
 	let roleLoaded = $state(false);
 	let language = $state<DocumentLanguage>('typst');
 
-	let driveHref = $state('/drive');
 	let isViewer = $derived(roleLoaded && role === 'viewer');
 	let canEdit = $derived(role === 'owner' || role === 'editor');
 	let lspSession = $state.raw<LspSession | null>(null);
@@ -98,7 +101,10 @@
 				: hiddenSourceClass
 			: `flex flex-col relative min-h-[50%] md:min-h-0 bg-transparent ${editorWidthClass}`
 	);
-	const editorExtensions = [reviewExtensions(), cursorClickSync(syncPreviewToCursor), caretFollower(followCaret), previewTypingKeys((view, direction, extend) => typing.moveVertically(view, direction, extend))];
+	const labelTools = new LabelTools(
+		documentLabelSource({ documentId: page.params.id ?? '', path: () => outlinePath, text: () => text, canEdit: () => canEdit, reveal: jumpToOffset })
+	);
+	const editorExtensions = [labelTools.extension, reviewExtensions(), cursorClickSync(syncPreviewToCursor), caretFollower(followCaret), previewTypingKeys((view, direction, extend) => typing.moveVertically(view, direction, extend))];
 	let jumpTo = $state<(PagePoint & { seq: number }) | null>(null);
 
 	const pageMarks = new PageMarks(() => live);
@@ -254,13 +260,13 @@
 					documentTitle = doc.title;
 				}
 				role = doc?.effective_role ?? 'viewer';
+				driveHref = driveUrl(doc);
 				useItemWorkspace(`/doc/${docId}`, doc, $userStore?.id);
 				language = documentLanguage(doc?.language);
 				roleLoaded = true;
 				suggestingModeStore.set(role === 'suggester');
 			})
 			.catch(err => console.error("Failed to fetch document:", err));
-				driveHref = driveUrl(doc);
 
 		initYjs(docId);
 		initialized = true;
@@ -349,6 +355,10 @@
 
 	<DocFooter goalKey={isViewer ? '' : `document:${page.params.id}`} />
 </div>
+
+{#if labelTools.renaming}
+	<LabelRenameDialog tools={labelTools} label={labelTools.renaming} />
+{/if}
 
 {#if initialized && !isViewer}
 	<EditorContextMenu {canComment} />

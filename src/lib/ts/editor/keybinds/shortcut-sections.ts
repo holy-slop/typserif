@@ -23,12 +23,20 @@ export const generalShortcuts: Shortcut[] = [
     { label: 'Close a dialog or menu', key: 'Esc' }
 ];
 
+const navigationShortcuts: Shortcut[] = [
+    { label: 'Go to definition', key: `F12 or ${shortcutText('Mod')}-click` },
+    { label: 'Rename a label, citation or symbol', key: 'F2' },
+    { label: 'Find references', key: 'Shift-F12' },
+    { label: 'Move a section in the outline', key: 'Alt-Up or Alt-Down' }
+];
+
 export function editorShortcuts(keybinds: Keybinds, slashCommands: boolean): Shortcut[] {
     return [
         ...(slashCommands ? [{ label: 'Slash commands', key: '/' }] : []),
         { label: 'Undo', key: shortcutText(editShortcuts.undo) },
         { label: 'Redo', key: shortcutText(editShortcuts.redo) },
-        ...keybindActions.map((action) => ({ label: action.label, key: shortcutText(keybinds[action.id]) }))
+        ...keybindActions.map((action) => ({ label: action.label, key: shortcutText(keybinds[action.id]) })),
+        ...navigationShortcuts
     ];
 }
 

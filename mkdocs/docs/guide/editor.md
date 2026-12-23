@@ -197,6 +197,9 @@ These are the shortcuts out of the box. On a Mac, use ++cmd++ instead of ++ctrl+
 | ++shift+alt+f++ | Format a Typst file |
 | ++ctrl+z++ and ++ctrl+y++ | Undo and redo |
 
+| ++f12++ or ++ctrl++ and click | Go to where a label, citation or function is defined |
+| ++f2++ | Rename a label, citation key or function everywhere it is used |
+| ++shift+f12++ | Find where something is used |
 ## Saving
 
 Everything you type is saved automatically every few seconds. **Versions**, which are snapshots you can go back to, are saved when people leave the document or when you press ++ctrl+s++. See [Version history](collaboration.md#version-history). Projects keep versions of the whole project. See [Projects](projects.md#version-history).

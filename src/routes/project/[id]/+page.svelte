@@ -73,16 +73,19 @@
 	import { closePalette, paletteOpenStore, openFilePalette, openTextSearch } from '#lib/ts/editor/palette';
 	import OutlineSidebar from '#lib/components/editor/OutlineSidebar.svelte';
 	import { noteFileOpened } from '#lib/ts/editor/recent-files';
+	import LabelRenameDialog from '#lib/components/editor/LabelRenameDialog.svelte';
+	import { LabelTools } from '#lib/ts/editor/labels/label-tools.svelte';
+	import { projectLabelSource } from '#lib/ts/editor/labels/project-label-source';
 
 	const projectId = page.params.id as string;
 
 	let projectName = $state('Project');
 	let entrypoint = $state('main.typ');
 	let role = $state('owner');
+	let driveHref = $state('/drive');
 	let files = $state<ProjectFile[]>([]);
 
 	$effect(() => {
-	let driveHref = $state('/drive');
 		projectFileNamesStore.set(Object.fromEntries(files.map((file) => [file.id, file.path])));
 	});
 	let activeFileId = $state('');
@@ -99,7 +102,8 @@
 
 	let readOnly = $derived(role === 'viewer');
 	let canEdit = $derived(role === 'owner' || role === 'editor');
-	const editorExtensions = [reviewExtensions(), cursorClickSync(syncPreviewToCursor), caretFollower(followCaret), previewTypingKeys((view, direction, extend) => typing.moveVertically(view, direction, extend))];
+	const labelTools = new LabelTools(projectLabelSource({ path: () => activePath, canEdit: () => canEdit, reveal: (place) => revealInFile(place.path, place.offset) }));
+	const editorExtensions = [labelTools.extension, reviewExtensions(), cursorClickSync(syncPreviewToCursor), caretFollower(followCaret), previewTypingKeys((view, direction, extend) => typing.moveVertically(view, direction, extend))];
 	let jumpTo = $state<(PagePoint & { seq: number }) | null>(null);
 	let pendingSelection = $state<{ path: string; offset: number; search?: FindOptions } | null>(null);
 	let showPreview = $derived($previewVisibleStore || readOnly);
@@ -576,11 +580,11 @@
 				if (p && p.name) projectName = p.name;
 				if (p && p.entrypoint) entrypoint = p.entrypoint;
 				if (p && p.effective_role) role = p.effective_role;
+				driveHref = driveUrl(p);
 				useItemWorkspace(`/project/${projectId}`, p, $userStore?.id);
 				suggestingModeStore.set(role === 'suggester');
 			})
 			.then(loadFiles)
-				driveHref = driveUrl(p);
 			.then(() => {
 				ready = true;
 				openLinkedComment();
@@ -620,11 +624,11 @@
 		{projectId}
 		{entrypoint}
 		{role}
+		{driveHref}
 		activeText={activeEntry?.text ?? null}
 		{activePath}
 		{getAllText}
 		onPublish={() => (showPublish = true)}
-		{driveHref}
 		onFilesChanged={loadFiles}
 		onFindInFiles={() => openTextSearch(false)}
 		onReplaceInFiles={canEdit ? () => openTextSearch(true) : undefined}
@@ -739,6 +743,10 @@
 
 	<DocFooter inProject goalKey={readOnly ? '' : `project:${projectId}`} />
 </div>
+
+{#if labelTools.renaming}
+	<LabelRenameDialog tools={labelTools} label={labelTools.renaming} />
+{/if}
 
 {#if ready && !readOnly}
 	<EditorContextMenu canComment={!readOnly} />
