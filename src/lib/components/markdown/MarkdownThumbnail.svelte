@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { driveImageUrl, loadDriveImages } from '#lib/ts/drive/drive-images';
 	import { loadTextFile } from '#lib/ts/drive/text-files';
 	import { renderMarkdown } from '#lib/ts/editor/markdown-preview';
 	import { whenVisible } from '#lib/ts/ui/when-visible';
@@ -12,10 +13,17 @@
 
 	let html = $state('');
 
+	async function showImages(content: string) {
+		const loaded = await loadDriveImages(fileId).catch(() => null);
+		if (loaded) html = renderMarkdown(content, (href) => driveImageUrl(loaded.images, loaded.file_path, href));
+	}
+
 	async function load() {
 		try {
 			const file = await loadTextFile(fileId);
-			html = renderMarkdown(file.content.slice(0, SHOWN_CHARACTERS));
+			const content = file.content.slice(0, SHOWN_CHARACTERS);
+			html = renderMarkdown(content);
+			if (html.includes('<img')) await showImages(content);
 		} catch {
 			html = '';
 		}
@@ -33,7 +41,7 @@
 </div>
 
 <style>
-	.thumbnail :global(img) {
+	.thumbnail :global(img:not([src])) {
 		display: none;
 	}
 </style>

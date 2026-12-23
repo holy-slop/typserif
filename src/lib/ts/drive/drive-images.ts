@@ -1,4 +1,5 @@
 import { DRIVE_SECTION, freePath, type ImageLibrary } from '../editor/image-library';
+import { resolveRelativePath } from '../editor/markdown-preview';
 import { fileDataUrl } from './item-info';
 
 const SAME_FOLDER_SECTION = 'In this folder';
@@ -18,6 +19,12 @@ export interface DriveImages {
 export const folderOf = (path: string) => path.split('/').slice(0, -1).join('/');
 
 export const pathIn = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
+
+export function driveImageUrl(images: DriveImage[], filePath: string, href: string): string | null {
+    const path = resolveRelativePath(filePath, href);
+    const image = images.find((candidate) => candidate.path === path);
+    return image ? fileDataUrl(image) : null;
+}
 
 export async function loadDriveImages(fileId: string): Promise<DriveImages> {
     const response = await fetch(`/api/files/${fileId}/images`);
