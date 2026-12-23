@@ -1,6 +1,7 @@
 pub mod comments;
 mod delivery;
 pub mod handlers;
+mod item_names;
 pub mod mentions;
 pub mod settings;
 
