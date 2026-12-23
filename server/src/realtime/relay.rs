@@ -60,6 +60,14 @@ pub async fn request_missing_updates(state: &AppState, room_id: &str, awareness:
     state.cluster.publish_room(room_id, &Message::Sync(SyncMessage::SyncStep1(state_vector)).encode_v1());
 }
 
+pub async fn share_whole_room(state: &AppState, room_id: &str) {
+    let Some(awareness) = live_documents::room(state, room_id).await else {
+        return;
+    };
+    publish_update(state, room_id, live_documents::current_state(state, room_id, None).await);
+    request_missing_updates(state, room_id, &awareness).await;
+}
+
 pub async fn apply_remote_frame(state: &AppState, room_id: &str, frame: &[u8]) {
     let Some(awareness) = live_documents::room(state, room_id).await else {
         return;

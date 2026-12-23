@@ -39,6 +39,10 @@ pub async fn room(state: &AppState, room_id: &str) -> Option<Arc<RwLock<Awarenes
     state.live_documents.lock().await.get(room_id).cloned()
 }
 
+pub async fn all_rooms(state: &AppState) -> Vec<String> {
+    state.live_documents.lock().await.keys().cloned().collect()
+}
+
 pub async fn open_rooms(state: &AppState, room_id: &str, project_id: Option<&str>) -> Vec<String> {
     let Some(project_id) = project_id else {
         return vec![room_id.to_string()];

@@ -1,13 +1,15 @@
+mod incoming;
 mod listener;
+mod outgoing;
+mod recovery;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use redis::AsyncCommands;
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc;
 use uuid::Uuid;
 
+use self::outgoing::Outgoing;
 use crate::desktop::devices::DeviceEvent;
 use crate::AppState;
 
@@ -24,17 +26,16 @@ pub enum ClusterEvent {
     PreviewDrawingChanged { owner_id: String },
     ReloadThemes { owner_id: Option<String> },
     ReloadSettings,
+    CatchUp,
     LoginFailure { scope: String, account: String, ip_address: String, max_failures: u32, lockout_seconds: u64 },
     LoginSuccess { scope: String, account: String },
 }
-
-type OutgoingMessage = (String, Vec<u8>);
 
 pub struct Cluster {
     instance_id: String,
     channel_prefix: String,
     client: Option<redis::Client>,
-    outgoing: Option<mpsc::UnboundedSender<OutgoingMessage>>,
+    outgoing: Option<Outgoing>,
     connected: Arc<AtomicBool>,
 }
 
@@ -52,11 +53,7 @@ impl Cluster {
             .filter(|url| !url.trim().is_empty())
             .map(|url| redis::Client::open(url.trim()).expect("Invalid REDIS_URL"));
 
-        let outgoing = client.clone().map(|client| {
-            let (sender, receiver) = mpsc::unbounded_channel();
-            tokio::spawn(publish_loop(client, receiver));
-            sender
-        });
+        let outgoing = client.clone().map(Outgoing::start);
         if outgoing.is_some() {
             tracing::info!("Real-time coordination through Redis is enabled for instance {instance_id}");
         }
@@ -84,29 +81,40 @@ impl Cluster {
         format!("{}:events", self.channel_prefix)
     }
 
-    fn publish(&self, channel: String, body: &[u8]) {
-        let Some(outgoing) = &self.outgoing else {
-            return;
-        };
+    fn signed(&self, body: &[u8]) -> Vec<u8> {
         let mut payload = Vec::with_capacity(self.instance_id.len() + body.len());
         payload.extend_from_slice(self.instance_id.as_bytes());
         payload.extend_from_slice(body);
-        let _ = outgoing.send((channel, payload));
+        payload
     }
 
     pub fn publish_room(&self, room_id: &str, frame: &[u8]) {
-        if self.is_enabled() {
-            self.publish(format!("{}{room_id}", self.room_channel_prefix()), frame);
+        if let Some(outgoing) = &self.outgoing {
+            outgoing.send_room(room_id, format!("{}{room_id}", self.room_channel_prefix()), self.signed(frame));
         }
     }
 
     pub fn publish_event(&self, event: &ClusterEvent) {
-        if !self.is_enabled() {
+        let Some(outgoing) = &self.outgoing else {
             return;
-        }
+        };
         if let Ok(body) = serde_json::to_vec(event) {
-            self.publish(self.events_channel(), &body);
+            outgoing.send_event(self.events_channel(), self.signed(&body));
         }
+    }
+
+    fn add_room_gap(&self, room_id: String) {
+        if let Some(outgoing) = &self.outgoing {
+            outgoing.add_room_gap(room_id);
+        }
+    }
+
+    fn take_room_gaps(&self) -> Vec<String> {
+        self.outgoing.as_ref().map(Outgoing::take_room_gaps).unwrap_or_default()
+    }
+
+    fn take_event_gap(&self) -> bool {
+        self.outgoing.as_ref().is_some_and(Outgoing::take_event_gap)
     }
 
     fn foreign_body<'a>(&self, payload: &'a [u8]) -> Option<&'a [u8]> {
@@ -115,33 +123,11 @@ impl Cluster {
     }
 }
 
-async fn publish_loop(client: redis::Client, mut receiver: mpsc::UnboundedReceiver<OutgoingMessage>) {
-    let mut connection: Option<redis::aio::MultiplexedConnection> = None;
-    while let Some((channel, payload)) = receiver.recv().await {
-        if connection.is_none() {
-            connection = match client.get_multiplexed_async_connection().await {
-                Ok(new_connection) => Some(new_connection),
-                Err(error) => {
-                    tracing::warn!("Could not connect to Redis to publish: {error}");
-                    None
-                }
-            };
-        }
-        let Some(active) = connection.as_mut() else {
-            continue;
-        };
-        let published: redis::RedisResult<()> = active.publish(&channel, payload).await;
-        if let Err(error) = published {
-            tracing::warn!("Redis publish failed: {error}");
-            connection = None;
-        }
-    }
-}
-
 pub fn start(state: AppState) {
     let Some(client) = state.cluster.client.clone() else {
         return;
     };
     let connected = state.cluster.connected.clone();
+    tokio::spawn(recovery::fill_gaps(state.clone()));
     tokio::spawn(listener::run(client, state, connected));
 }
