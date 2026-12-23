@@ -8,6 +8,8 @@
 	import { userStore } from '#lib/ts/account/auth';
 	import { useItemWorkspace } from '#lib/ts/account/workspace';
 	import { drivePdfStorage, loadFileDetails, pdfFilePage } from '#lib/ts/drive/pdf-files';
+	import { driveUrl } from '#lib/ts/drive/folder-location';
+	import { recordOpened } from '#lib/ts/drive/recent';
 	import { PdfSession } from '#lib/ts/pdf-editor/pdf-session.svelte';
 	import { downloadBlob } from '#lib/ts/preview/file-exports';
 
@@ -16,6 +18,7 @@
 	let session = $state.raw<PdfSession | null>(null);
 	let name = $state('PDF');
 	let canEdit = $state(false);
+	let driveHref = $state('/drive');
 	let problem = $state('');
 	let closed = false;
 
@@ -24,6 +27,8 @@
 			const file = await loadFileDetails(fileId);
 			if (closed) return;
 			name = file.name;
+			driveHref = driveUrl(file);
+			recordOpened('file', fileId);
 			canEdit = file.effective_role !== 'viewer';
 			useItemWorkspace(pdfFilePage(fileId), file, $userStore?.id);
 			session = new PdfSession({ storage: drivePdfStorage(fileId, file.name), author: $userStore?.username ?? '', canEdit });
@@ -61,7 +66,7 @@
 </svelte:head>
 
 {#snippet backLink()}
-	<a href="/drive" title="Back to the drive" aria-label="Back to the drive" class="rounded p-1 text-lg text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)]">
+	<a href={driveHref} title="Back to the drive" aria-label="Back to the drive" class="rounded p-1 text-lg text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)]">
 		<Icon icon="mdi:arrow-left" />
 	</a>
 {/snippet}
@@ -74,7 +79,7 @@
 			<Icon icon={problem ? 'mdi:file-alert-outline' : 'mdi:loading'} class="text-3xl {problem ? '' : 'animate-spin'}" />
 			{#if problem}
 				<p class="text-sm">{problem}</p>
-				<a href="/drive" class="text-sm font-medium text-[var(--color-accent)] hover:underline">Back to the drive</a>
+				<a href={driveHref} class="text-sm font-medium text-[var(--color-accent)] hover:underline">Back to the drive</a>
 			{/if}
 		</div>
 	{/if}

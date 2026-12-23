@@ -17,13 +17,13 @@
 	import PromptModal from '#lib/components/PromptModal.svelte';
 	import { userStore } from '#lib/ts/account/auth';
 	import { useItemWorkspace } from '#lib/ts/account/workspace';
-	import { driveImageLibrary, folderOf, loadDriveImages, pathIn, type DriveImage, type DriveImages } from '#lib/ts/drive/drive-images';
-	import { fileDataUrl } from '#lib/ts/drive/item-info';
+	import { driveImageLibrary, driveImageUrl, folderOf, loadDriveImages, pathIn, type DriveImage, type DriveImages } from '#lib/ts/drive/drive-images';
+	import { driveUrl } from '#lib/ts/drive/folder-location';
+	import { recordOpened } from '#lib/ts/drive/recent';
 	import { TextFileSession } from '#lib/ts/drive/text-file-session.svelte';
 	import { loadTextFile, renameTextFile, textFilePage } from '#lib/ts/drive/text-files';
 	import { isMarkdownPath } from '#lib/ts/editor/file-kind';
 	import { markdownImageFormat, type ImageLibrary } from '#lib/ts/editor/image-library';
-	import { resolveRelativePath } from '#lib/ts/editor/markdown-preview';
 	import { revealOffset } from '#lib/ts/editor/preview-sync';
 	import { downloadBlob } from '#lib/ts/preview/file-exports';
 	import { previewModeStore, splitRatioStore } from '#lib/ts/preview/mode';
@@ -34,6 +34,7 @@
 	let session = $state.raw<TextFileSession | null>(null);
 	let name = $state('File');
 	let role = $state('viewer');
+	let driveHref = $state('/drive');
 	let problem = $state('');
 	let renaming = $state(false);
 	let folder = $state('');
@@ -53,6 +54,8 @@
 			const file = await loadTextFile(fileId);
 			name = file.name;
 			role = file.effective_role;
+			driveHref = driveUrl(file);
+			recordOpened('file', fileId);
 			useItemWorkspace(textFilePage(fileId), file, $userStore?.id);
 			session = new TextFileSession(fileId, file);
 			imageLibrary = driveImageLibrary(fileId, file.folder_id, showImages);
@@ -67,11 +70,7 @@
 		images = loaded.images;
 	}
 
-	function imageUrl(href: string) {
-		const path = resolveRelativePath(filePath, href);
-		const image = images.find((candidate) => candidate.path === path);
-		return image ? fileDataUrl(image) : null;
-	}
+	const imageUrl = (href: string) => driveImageUrl(images, filePath, href);
 
 	async function rename(newName: string) {
 		const fullName = /\.[^.]+$/.test(newName) ? newName : `${newName}${extension}`;
@@ -128,7 +127,7 @@
 
 <div class="flex h-screen flex-col">
 	{#if session}
-		<MarkdownFileHeader {session} {name} {isMarkdown} {canEdit} canRename={role === 'owner'} onRename={() => (renaming = true)} onDownload={download} />
+		<MarkdownFileHeader {session} {name} {driveHref} {isMarkdown} {canEdit} canRename={role === 'owner'} onRename={() => (renaming = true)} onDownload={download} />
 		{#if session.saveState === 'conflict'}
 			<FileConflictBar {session} />
 		{/if}
@@ -159,7 +158,7 @@
 		<div class="flex flex-1 flex-col items-center justify-center gap-3 text-center text-[var(--color-ink-muted)]">
 			<Icon icon="mdi:file-alert-outline" class="text-4xl" />
 			<p class="text-sm">{problem}</p>
-			<a href="/drive" class="text-sm font-medium text-[var(--color-accent)] hover:underline">Back to the drive</a>
+			<a href={driveHref} class="text-sm font-medium text-[var(--color-accent)] hover:underline">Back to the drive</a>
 		</div>
 	{:else}
 		<div class="flex flex-1 items-center justify-center text-[var(--color-ink-muted)]">

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { brandingStore } from '#lib/ts/themes/branding';
+	import { driveUrl } from '#lib/ts/drive/folder-location';
 	import { recordOpened } from '#lib/ts/drive/recent';
 	import { onMount, untrack } from 'svelte';
 	import { get } from 'svelte/store';
@@ -81,6 +82,7 @@
 	let files = $state<ProjectFile[]>([]);
 
 	$effect(() => {
+	let driveHref = $state('/drive');
 		projectFileNamesStore.set(Object.fromEntries(files.map((file) => [file.id, file.path])));
 	});
 	let activeFileId = $state('');
@@ -578,6 +580,7 @@
 				suggestingModeStore.set(role === 'suggester');
 			})
 			.then(loadFiles)
+				driveHref = driveUrl(p);
 			.then(() => {
 				ready = true;
 				openLinkedComment();
@@ -621,6 +624,7 @@
 		{activePath}
 		{getAllText}
 		onPublish={() => (showPublish = true)}
+		{driveHref}
 		onFilesChanged={loadFiles}
 		onFindInFiles={() => openTextSearch(false)}
 		onReplaceInFiles={canEdit ? () => openTextSearch(true) : undefined}

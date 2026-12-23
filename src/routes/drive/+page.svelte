@@ -1,8 +1,7 @@
 <script lang="ts">
     import { brandingStore } from '#lib/ts/themes/branding';
-    import { goto } from '$app/navigation';
+    import { afterNavigate, goto } from '$app/navigation';
     import { onDestroy, onMount, untrack } from 'svelte';
-    import { page } from '$app/state';
     import { userStore } from '#lib/ts/account/auth';
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
     import Navbar from '#lib/components/drive/Navbar.svelte';
@@ -10,7 +9,7 @@
     import DriveFilters from '#lib/components/drive/DriveFilters.svelte';
     import DriveGridView from '#lib/components/drive/DriveGridView.svelte';
     import DriveListView from '#lib/components/drive/DriveListView.svelte';
-    import { driveViewModeStore, showRecentItemsStore } from '#lib/ts/store';
+    import { driveViewModeStore } from '#lib/ts/store';
     import {
         defaultFilters,
         sortItems,
@@ -32,12 +31,12 @@
     import { loadTags, tagPickerStore, tagsByItem } from '#lib/ts/drive/tags';
     import TagPickerModal from '#lib/components/drive/tags/TagPickerModal.svelte';
     import RecentItems from '#lib/components/drive/RecentItems.svelte';
-    import { refreshRecent } from '#lib/ts/drive/recent';
+    import { driveLocationUrl, fetchFolderPath, readDriveLocation, type DriveLocation, type DriveView, type FolderPath } from '#lib/ts/drive/folder-location';
     import NewDrawingModal from '#lib/components/drive/NewDrawingModal.svelte';
     import DocumentImportModal from '#lib/components/drive/DocumentImportModal.svelte';
     import { templateParameter, type TemplateChoice } from '#lib/ts/drawing/templates';
     import { saveFolderColor } from '#lib/ts/drive/folder-colors';
-    import { activeTeamStore, refreshTeams } from '#lib/ts/account/workspace';
+    import { activeTeamStore, refreshTeams, teamsStore, type TeamSummary } from '#lib/ts/account/workspace';
     import { teamIcon } from '#lib/ts/account/team-icons';
     import { languageLabel, type DocumentLanguage } from '#lib/ts/editor/document-language';
     import { emptySearch, matchesItem, tokenValue, type DriveSearch } from '#lib/ts/drive/search';
@@ -107,7 +106,6 @@
             if (type === 'folder') folders = folders.filter(f => f.id !== id);
             if (type === 'file') files = files.filter(f => f.id !== id);
             if (type === 'project') projects = projects.filter(p => p.id !== id);
-            refreshRecent();
             if (canUndoDelete($trashRetentionStore)) announceDeleted([{ category: type, id }], `'${name}'`, loadDocs);
         }
         showDeleteModal = false;
@@ -117,9 +115,9 @@
     async function handleFileUpload(e: Event) {
         const target = e.target as HTMLInputElement;
         if (!target.files || target.files.length === 0) return;
-        const fontFamilies = await uploadToDrive(chosenFiles, currentFolderId, $latexEnabledStore);
         const chosenFiles = Array.from(target.files);
         target.value = '';
+        const fontFamilies = await uploadToDrive(chosenFiles, currentFolderId, $latexEnabledStore);
         loadDocs();
         if (fontFamilies.length) alert(`${fontFamilies.join(', ')} ${fontFamilies.length === 1 ? 'was' : 'were'} added to your fonts instead of the drive. Manage them in Settings, Fonts.`);
     }
@@ -162,7 +160,6 @@
             }
         } finally {
             loading = false;
-            refreshRecent();
         }
     }
 
@@ -191,14 +188,14 @@
 
     function navigateToFolder(folder: {id: string, name: string, effective_role?: string}) {
         search = emptySearch();
-        inStarred = false;
         if (inSharedDrive) {
-            inSharedDrive = false;
             sharedFolderRole = folder.effective_role ?? 'viewer';
             folderPath = [];
         }
+        view = 'drive';
         folderPath = [...folderPath, { id: folder.id, name: folder.name }];
         currentFolderId = folder.id;
+        updateAddress();
         loadDocs();
     }
 
@@ -213,8 +210,7 @@
             enterSharedDrive();
             return;
         }
-        inSharedDrive = false;
-        inStarred = false;
+        view = 'drive';
         if (index === -1) {
             folderPath = [];
             currentFolderId = null;
@@ -222,8 +218,70 @@
             folderPath = folderPath.slice(0, index + 1);
             currentFolderId = folderPath[folderPath.length - 1].id;
         }
+        updateAddress();
         loadDocs();
     }
+
+    let shownAddress: string | null = null;
+    let openingLocation = false;
+    let teamsRequest: Promise<TeamSummary[]> | null = null;
+
+    function updateAddress() {
+        const address = driveLocationUrl({ view, folderId: currentFolderId, ownerId: null });
+        if (address === shownAddress) return;
+        shownAddress = address;
+        goto(address, { replaceState: openingLocation, keepFocus: true, noScroll: true });
+    }
+
+    function showFolderPath(path: FolderPath) {
+        const team = $teamsStore.find((candidate) => candidate.id === path.owner_id) ?? null;
+        activeTeamStore.set(team);
+        sharedFolderRole = team || path.owner_id === $userStore?.id ? null : path.effective_role;
+        folderPath = path.folders;
+        navigateToBreadcrumb(path.folders.length - 1);
+    }
+
+    function openOwnerRoot(ownerId: string | null) {
+        const team = $teamsStore.find((candidate) => candidate.id === ownerId) ?? null;
+        if (ownerId && !team && ownerId !== $userStore?.id) {
+            activeTeamStore.set(null);
+            enterSharedDrive();
+            return;
+        }
+        if (ownerId) activeTeamStore.set(team);
+        goHome();
+    }
+
+    async function openFolderOrRoot({ folderId, ownerId }: DriveLocation) {
+        const address = shownAddress;
+        loading = true;
+        view = 'drive';
+        teamsRequest ??= refreshTeams();
+        await teamsRequest;
+        const path = folderId ? await fetchFolderPath(folderId) : null;
+        if (address !== shownAddress) return;
+        openingLocation = true;
+        if (path?.folders.length) showFolderPath(path);
+        else openOwnerRoot(ownerId);
+        openingLocation = false;
+    }
+
+    function openNamedView(name: DriveView) {
+        activeTeamStore.set(null);
+        if (name === 'shared') enterSharedDrive();
+        else if (name === 'starred') enterStarred();
+        else enterRecent();
+    }
+
+    afterNavigate(({ to }) => {
+        if (!to || !$userStore) return;
+        const location = readDriveLocation(to.url);
+        const address = driveLocationUrl(location);
+        if (address === shownAddress) return;
+        shownAddress = address;
+        if (location.view === 'drive') openFolderOrRoot(location);
+        else openNamedView(location.view);
+    });
 
     async function changeFolderColor(folder: any, color: string | null) {
         try {
@@ -334,16 +392,6 @@
         }
 
         fetchStarred();
-        const view = page.url.searchParams.get('view');
-        if (view === 'shared') {
-            activeTeamStore.set(null);
-            enterSharedDrive();
-        } else if (view === 'starred') {
-            activeTeamStore.set(null);
-            enterStarred();
-        } else {
-            refreshTeams().then(loadDocs);
-        }
     });
 
     let activeMenu = $state<string | null>(null);
@@ -402,10 +450,13 @@
         }
     }
 
-    let inSharedDrive = $state(false);
-    let inStarred = $state(false);
+    let view = $state<DriveView>('drive');
+    let inSharedDrive = $derived(view === 'shared');
+    let inStarred = $derived(view === 'starred');
+    let inRecent = $derived(view === 'recent');
     let sharedFolderRole = $state<string | null>(null);
     let browsingSharedFolder = $derived(sharedFolderRole !== null);
+    let inOwnDrive = $derived(view === 'drive' && !browsingSharedFolder);
     let sharedFolders = $state<any[]>([]);
     let sharedDocs = $state<any[]>([]);
     let sharedProjects = $state<any[]>([]);
@@ -467,7 +518,7 @@
         if (browsingSharedFolder) return editingRoles.includes(sharedFolderRole ?? '');
         return canChangeWorkspace;
     }
-    let headerTitle = $derived(inStarred ? 'Starred' : inSharedDrive ? 'Shared with me' : (folderPath.at(-1)?.name ?? workspaceName));
+    let headerTitle = $derived(inStarred ? 'Starred' : inRecent ? 'Recents' : inSharedDrive ? 'Shared with me' : (folderPath.at(-1)?.name ?? workspaceName));
 
     async function loadSharedDocs() {
         sharedDocsLoading = true;
@@ -484,30 +535,28 @@
         sharedDocsLoading = false;
     }
 
-    function enterSharedDrive() {
+    function enterView(name: DriveView) {
         search = emptySearch();
-        inStarred = false;
-        inSharedDrive = true;
+        view = name;
         sharedFolderRole = null;
         folderPath = [];
         currentFolderId = null;
+        updateAddress();
+    }
+
+    function enterSharedDrive() {
+        enterView('shared');
         loadSharedDocs();
     }
 
-    function enterStarred() {
-        search = emptySearch();
-        inStarred = true;
-        inSharedDrive = false;
-        sharedFolderRole = null;
-        folderPath = [];
-        currentFolderId = null;
-    }
+    const enterStarred = () => enterView('starred');
+    const enterRecent = () => enterView('recent');
 
     const selection = new DriveSelection();
     const dragSelect = new DragSelect(selection, () => (activeMenu = null));
     onDestroy(dragSelect.stop);
 
-    let selectionEnabled = $derived(!inStarred && !inSharedDrive && !browsingSharedFolder && canChangeWorkspace && contentSearchText === null);
+    let selectionEnabled = $derived(inOwnDrive && canChangeWorkspace && contentSearchText === null);
     let orderedEntries = $derived<DriveEntry[]>(
         viewMode === 'list'
             ? listEntries
@@ -522,8 +571,7 @@
 
     $effect(() => {
         currentFolderId;
-        inSharedDrive;
-        inStarred;
+        view;
         $activeTeamStore;
         untrack(() => {
             dragSelect.stop();
@@ -561,7 +609,7 @@
         }
     }
 
-    let canCreate = $derived(!inStarred && !inSharedDrive && !browsingSharedFolder && canChangeWorkspace);
+    let canCreate = $derived(inOwnDrive && canChangeWorkspace);
     let createItems = $derived(
         driveCreateItems({
             latexEnabled: $latexEnabledStore,
@@ -614,7 +662,7 @@
 
     function openContextMenu(e: MouseEvent) {
         const pressed = e.target as HTMLElement;
-        if (inStarred || pressed.closest('a, input, select, textarea, .action-menu-container [role="menu"]')) return;
+        if (inStarred || inRecent || pressed.closest('a, input, select, textarea, .action-menu-container [role="menu"]')) return;
         const card = pressed.closest<HTMLElement>('[data-drive-item]');
         const entry = card ? listEntries.find((candidate) => entryKey(candidate) === card.dataset.driveItem) : undefined;
         if (card && !entry) return;
@@ -706,10 +754,11 @@
 
     <div class="flex flex-1 min-h-0">
         <DriveSidebar
-            activeView={inStarred ? 'starred' : inSharedDrive || browsingSharedFolder ? 'shared' : 'drive'}
+            activeView={browsingSharedFolder ? 'shared' : view}
             onMyDrive={goHome}
             onShared={enterSharedDrive}
             onStarred={enterStarred}
+            onRecent={enterRecent}
         />
         <input type="file" bind:this={fileInput} multiple onchange={handleFileUpload} class="hidden" />
         <input type="file" bind:this={importFileInput} accept=".docx,.tex,.md,.html" onchange={handleImportUpload} class="hidden" />
@@ -732,7 +781,7 @@
                 onDropOnCrumb={handleDrop}
                 onDragOverCrumb={(index) => dragOverBreadcrumbIndex = index}
                 onUpload={() => fileInput?.click()}
-                controls={contentSearchText === null ? driveControls : undefined}
+                controls={contentSearchText === null && !inRecent ? driveControls : undefined}
             />
 
             {#snippet driveControls()}
@@ -741,12 +790,10 @@
 
             <IncomingTransfers onAccepted={() => (inSharedDrive ? loadSharedDocs() : loadDocs())} />
 
-            {#if $showRecentItemsStore && currentFolderId === null && !inStarred && !inSharedDrive && !browsingSharedFolder && !search.text && search.tokens.length === 0}
-                <RecentItems />
-            {/if}
-
             {#if contentSearchText !== null}
                 <ContentSearchResults {search} text={contentSearchText} />
+            {:else if inRecent}
+                <RecentItems {search} />
             {:else if inStarred}
                 <StarredView
                     {search}

@@ -16,7 +16,9 @@ const MAX_LIMIT: usize = 24;
 
 #[derive(Deserialize)]
 pub struct RecentQuery {
-    limit: Option<usize>,
+    pub limit: Option<usize>,
+    #[serde(default)]
+    pub include_files: bool,
 }
 
 #[derive(Serialize)]
@@ -25,6 +27,9 @@ pub struct RecentItem {
     pub id: String,
     pub name: String,
     pub language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mime_type: Option<String>,
+    pub owner_id: String,
     pub opened_at: String,
 }
 
@@ -38,8 +43,8 @@ pub async fn record_opened(
     Path((kind, item_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let kind = ItemKind::parse(&kind)?;
-    if !matches!(kind, ItemKind::Document | ItemKind::Project) {
-        return Err((StatusCode::BAD_REQUEST, "Only documents and projects are remembered".to_string()));
+    if kind == ItemKind::Folder {
+        return Err((StatusCode::BAD_REQUEST, "Folders are not remembered".to_string()));
     }
     require_open(&state, kind, &item_id, &user_id).await?;
     sqlx::query(sql("DELETE FROM recent_items WHERE user_id = $1 AND item_kind = $2 AND item_id = $3"))
@@ -80,13 +85,22 @@ async fn trim_history(state: &AppState, user_id: &str) {
     }
 }
 
-async fn describe(state: &AppState, kind: ItemKind, item_id: &str) -> Option<(String, Option<String>)> {
+#[derive(sqlx::FromRow)]
+struct ItemDetails {
+    name: String,
+    language: Option<String>,
+    mime_type: Option<String>,
+    owner_id: String,
+}
+
+async fn describe(state: &AppState, kind: ItemKind, item_id: &str) -> Option<ItemDetails> {
     let statement = match kind {
-        ItemKind::Document => "SELECT title, language FROM documents WHERE id = $1 AND deleted_at IS NULL",
-        ItemKind::Project => "SELECT name, NULL FROM projects WHERE id = $1 AND deleted_at IS NULL",
-        _ => return None,
+        ItemKind::Document => "SELECT title AS name, language, NULL AS mime_type, owner_id FROM documents WHERE id = $1 AND deleted_at IS NULL",
+        ItemKind::Project => "SELECT name, NULL AS language, NULL AS mime_type, owner_id FROM projects WHERE id = $1 AND deleted_at IS NULL",
+        ItemKind::File => "SELECT name, NULL AS language, mime_type, owner_id FROM files WHERE id = $1 AND deleted_at IS NULL",
+        ItemKind::Folder => return None,
     };
-    sqlx::query_as::<_, (String, Option<String>)>(sql(statement))
+    sqlx::query_as::<_, ItemDetails>(sql(statement))
         .bind(item_id)
         .fetch_optional(&state.db)
         .await
@@ -114,11 +128,14 @@ pub async fn list_recent(
             break;
         }
         let Ok(kind) = ItemKind::parse(&kind) else { continue };
+        if kind == ItemKind::File && !query.include_files {
+            continue;
+        }
         if !can_open(&state, kind, &item_id, &user_id).await {
             continue;
         }
-        if let Some((name, language)) = describe(&state, kind, &item_id).await {
-            items.push(RecentItem { kind: kind.as_str(), id: item_id, name, language, opened_at });
+        if let Some(ItemDetails { name, language, mime_type, owner_id }) = describe(&state, kind, &item_id).await {
+            items.push(RecentItem { kind: kind.as_str(), id: item_id, name, language, mime_type, owner_id, opened_at });
         }
     }
     Ok(Json(items))

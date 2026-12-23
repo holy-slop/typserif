@@ -22,6 +22,7 @@ pub fn routes() -> Router<AppState> {
         .route("/folders", get(drive::folders::list_folders).post(drive::folders::create_folder))
         .route("/folders/shared", get(drive::folders::list_shared_folders))
         .route("/folders/{id}", delete(drive::folders::delete_folder).patch(drive::folders::update_folder))
+        .route("/folders/{id}/path", get(drive::folders::path::read_folder_path))
         .route("/folders/{id}/color", patch(drive::folders::colors::set_folder_color))
         .route("/folders/{id}/download", get(drive::downloads::download_folder))
         .route("/drive/download", get(drive::downloads::download_drive))

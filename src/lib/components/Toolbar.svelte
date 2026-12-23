@@ -79,7 +79,7 @@
 	let isPageSettingsOpen = $state(false);
 	let presentationLayout = $state<PresentationLayout | null>(null);
 	
-	let { title = 'Untitled Document', docId = undefined, role = 'viewer', language = 'typst' }: { title?: string, docId?: string, role?: DocumentRole, language?: DocumentLanguage } = $props();
+	let { title = 'Untitled Document', docId = undefined, role = 'viewer', language = 'typst', driveHref = '/drive' }: { title?: string, docId?: string, role?: DocumentRole, language?: DocumentLanguage, driveHref?: string } = $props();
 
 	let isLatex = $derived(language === 'latex');
 
@@ -190,7 +190,7 @@
 
 	function confirmDelete() {
 		fetch(`/api/docs/${docId}`, { method: 'DELETE' }).then(res => {
-			if (res.ok) goto('/drive');
+			if (res.ok) goto(driveHref);
 		});
 	}
 
@@ -283,7 +283,7 @@
 	<div class="flex items-center justify-between px-4 py-2.5">
 		<div class="flex items-center gap-3">
 			<button 
-				onclick={() => goto('/drive')} 
+				onclick={() => goto(driveHref)} 
 				class="p-1.5 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] rounded-md hover:bg-[var(--color-surface-sunken)] transition-colors"
 				aria-label="Back to dashboard"
 				title="Drive"
@@ -314,7 +314,7 @@
 						</button>
 						{#if activeMenu === 'file'}
 							<div class="absolute left-0 top-full mt-1 w-48 bg-[var(--theme-bg)] rounded-xl shadow-xl border border-[var(--theme-border)] py-1 z-[100] max-h-[calc(100vh-8rem)] overflow-y-auto">
-								<button onclick={() => { activeMenu = null; goto('/drive'); }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)]">New / Open</button>
+								<button onclick={() => { activeMenu = null; goto(driveHref); }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)]">New / Open</button>
 								<button onclick={() => { activeMenu = null; openInfo(); }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)]">Document Info</button>
 								{#if docId && $userStore}
 								<button onclick={() => { activeMenu = null; makeCopy(); }} class="w-full text-left px-4 py-1.5 text-sm text-[var(--theme-text)] hover:bg-[var(--theme-border)]">Make a Copy</button>

@@ -7,9 +7,10 @@
     import type { TextFileSession } from '#lib/ts/drive/text-file-session.svelte';
     import SaveStateLabel from './SaveStateLabel.svelte';
 
-    let { session, name, isMarkdown, canEdit, canRename, onRename, onDownload }: {
+    let { session, name, driveHref, isMarkdown, canEdit, canRename, onRename, onDownload }: {
         session: TextFileSession;
         name: string;
+        driveHref: string;
         isMarkdown: boolean;
         canEdit: boolean;
         canRename: boolean;
@@ -19,7 +20,7 @@
 </script>
 
 <header class="flex items-center gap-2 border-b border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2">
-    <a href="/drive" title="Back to the drive" aria-label="Back to the drive" class="rounded p-1.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)]">
+    <a href={driveHref} title="Back to the drive" aria-label="Back to the drive" class="rounded p-1.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)]">
         <Icon icon="mdi:arrow-left" class="text-lg" />
     </a>
     <Icon icon={isMarkdown ? 'mdi:language-markdown-outline' : 'mdi:file-document-outline'} class="shrink-0 text-xl text-[var(--color-accent)]" />

@@ -16,6 +16,7 @@ pub struct FileDetails {
     pub id: String,
     pub name: String,
     pub owner_id: String,
+    pub folder_id: Option<String>,
     pub effective_role: String,
     pub updated_at: Option<String>,
 }
@@ -50,5 +51,5 @@ pub async fn read_details(State(state): State<AppState>, Path(id): Path<String>,
         .await
         .map_err(crate::http::server_errors::hidden)?
         .ok_or_else(not_found)?;
-    Ok(Json(FileDetails { id, name, owner_id: file.owner_id, effective_role: role.to_string(), updated_at }))
+    Ok(Json(FileDetails { id, name, owner_id: file.owner_id, folder_id: file.folder_id, effective_role: role.to_string(), updated_at }))
 }

@@ -10,6 +10,7 @@ export interface FileDetails {
     id: string;
     name: string;
     owner_id: string;
+    folder_id: string | null;
     effective_role: 'owner' | 'editor' | 'viewer';
     updated_at: string | null;
 }

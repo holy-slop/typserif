@@ -4,5 +4,7 @@ mod editing;
 mod keys;
 mod projects;
 mod review;
+mod folder_paths;
 mod server;
 mod usage;
+mod recent;

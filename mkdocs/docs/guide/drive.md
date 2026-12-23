@@ -6,9 +6,10 @@ The drive is the first thing you see after signing in. It holds everything you o
 
 ## Finding your way around
 
-- **Sidebar** on the left: **Home** (your own files), **New** (start from a [template](templates.md)), **Shared** (things other people shared with you), **Starred**, **Trash**, your [team spaces](teams.md), **Packages**, and a link to Typst Universe. At the bottom you can see how much storage you use and which version of Typserif is running. Collapse the sidebar with the button at the bottom.
+- **Sidebar** on the left: **Home** (your own files), **Recents** (what you opened last), **New** (start from a [template](templates.md)), **Shared** (things other people shared with you), **Starred**, **Trash**, your [team spaces](teams.md), **Packages**, and a link to Typst Universe. At the bottom you can see how much storage you use and which version of Typserif is running. Collapse the sidebar with the button at the bottom.
 - **Search bar** in the top bar. See [Searching](#searching).
-- **Continue where you left off** at the top of **Home**: the last six documents, drawings and projects you opened, newest first, on any device. Items you can no longer open are left out.
+- **Recents** in the sidebar: the last 24 documents, drawings, projects and files such as PDFs and Markdown you opened, newest first, on any device. Items you can no longer open are left out. Hide it in **Settings → Appearance** with **Recent items**.
+- **Back** in an editor returns to the folder the item is in. Each folder has its own address, so you can bookmark it, refresh the page and use the back button of your browser.
 - **Header** under it: where you are, then on the same row the sort controls, **Upload**, and **New**. Sort by name, date or size, flip the order, and switch between a grid of cards and a compact list. **New** opens a small panel. Under **Create**, choose a document, a LaTeX document, a project, a [drawing](drawings.md), something [from a template](templates.md) or a folder. Under **Import**, bring in a file, a ZIP archive or a Git repository.
 
 Typserif remembers your view, sort order and sidebar choice in your browser.

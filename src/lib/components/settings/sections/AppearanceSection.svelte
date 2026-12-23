@@ -26,7 +26,7 @@
     {/if}
 
     <SettingsCard title="Drive" description="Saved to this browser.">
-        <SettingsRow label="Recent items" description="Show the documents and projects you opened last at the top of the drive.">
+        <SettingsRow label="Recent items" description="Show Recents, with what you opened last, in the drive sidebar.">
             <ToggleSwitch label="Recent items" bind:checked={$showRecentItemsStore} />
         </SettingsRow>
     </SettingsCard>

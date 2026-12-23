@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { brandingStore } from '#lib/ts/themes/branding';
+	import { driveUrl } from '#lib/ts/drive/folder-location';
 	import { recordOpened } from '#lib/ts/drive/recent';
 	import { onMount, untrack } from 'svelte';
 	import { get } from 'svelte/store';
@@ -68,6 +69,7 @@
 	let roleLoaded = $state(false);
 	let language = $state<DocumentLanguage>('typst');
 
+	let driveHref = $state('/drive');
 	let isViewer = $derived(roleLoaded && role === 'viewer');
 	let canEdit = $derived(role === 'owner' || role === 'editor');
 	let lspSession = $state.raw<LspSession | null>(null);
@@ -258,6 +260,7 @@
 				suggestingModeStore.set(role === 'suggester');
 			})
 			.catch(err => console.error("Failed to fetch document:", err));
+				driveHref = driveUrl(doc);
 
 		initYjs(docId);
 		initialized = true;
@@ -285,7 +288,7 @@
 
 <div class="flex flex-col h-screen relative" class:focus-mode={$focusModeStore}>
 	<div data-focus-hidden class="contents">
-		<Toolbar title={documentTitle} docId={page.params.id ?? ''} {role} {language} />
+		<Toolbar title={documentTitle} docId={page.params.id ?? ''} {role} {language} {driveHref} />
 	</div>
 
 	<main class="flex-1 flex flex-col md:flex-row overflow-hidden relative" style="--editor-grow: {$splitRatioStore}; --preview-grow: {1 - $splitRatioStore}">

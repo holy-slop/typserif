@@ -10,6 +10,8 @@
 	import { fileViewPage } from '#lib/ts/drive/file-pages';
 	import { fileDataUrl } from '#lib/ts/drive/item-info';
 	import { loadFileDetails, type FileDetails } from '#lib/ts/drive/pdf-files';
+	import { driveUrl } from '#lib/ts/drive/folder-location';
+	import { recordOpened } from '#lib/ts/drive/recent';
 	import { textFilePage } from '#lib/ts/drive/text-files';
 	import { isArchiveName, isWordName } from '#lib/ts/file-view/file-content';
 
@@ -29,6 +31,7 @@
 			const details = await loadFileDetails(fileId);
 			useItemWorkspace(fileViewPage(fileId), details, $userStore?.id);
 			file = details;
+			recordOpened('file', fileId);
 		} catch (error) {
 			problem = (error as Error).message;
 		}
@@ -49,7 +52,7 @@
 
 <div class="flex h-screen flex-col bg-[var(--color-surface)]">
 	<header class="flex items-center gap-2 border-b border-[var(--color-line)] px-4 py-2">
-		<a href="/drive" title="Back to the drive" aria-label="Back to the drive" class="rounded p-1.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)]">
+		<a href={driveUrl(file)} title="Back to the drive" aria-label="Back to the drive" class="rounded p-1.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)]">
 			<Icon icon="mdi:arrow-left" class="text-lg" />
 		</a>
 		{#if file}

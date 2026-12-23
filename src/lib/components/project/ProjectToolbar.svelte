@@ -55,6 +55,7 @@
 		projectId,
 		entrypoint = 'main.typ',
 		role = 'owner',
+		driveHref = '/drive',
 		activeText = null,
 		activePath = '',
 		getAllText,
@@ -67,6 +68,7 @@
 		projectId: string;
 		entrypoint?: string;
 		role?: string;
+		driveHref?: string;
 		activeText?: any;
 		activePath?: string;
 		getAllText: () => Record<string, string>;
@@ -163,7 +165,7 @@
 
 	function confirmDelete() {
 		fetch(`/api/projects/${projectId}`, { method: 'DELETE' }).then((res) => {
-			if (res.ok) goto('/drive');
+			if (res.ok) goto(driveHref);
 		});
 	}
 
@@ -255,7 +257,7 @@
 <header class="flex flex-col border-b border-[var(--theme-border)] bg-[var(--theme-bg)] text-[var(--theme-text)] select-none w-full relative z-[70]">
 	<div class="flex items-center justify-between px-4 py-2.5">
 		<div class="flex items-center gap-3">
-			<button onclick={() => goto('/drive')} class="p-1.5 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] rounded-md hover:bg-[var(--color-surface-sunken)] transition-colors" title="Back to Drive">
+			<button onclick={() => goto(driveHref)} class="p-1.5 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] rounded-md hover:bg-[var(--color-surface-sunken)] transition-colors" title="Back to Drive">
 				<Icon icon="mdi:arrow-left" class="text-xl" />
 			</button>
 
@@ -276,7 +278,7 @@
 						<button onclick={(e) => { e.stopPropagation(); activeMenu = activeMenu === 'file' ? null : 'file'; }} class="px-2 py-0.5 rounded transition-colors {activeMenu === 'file' ? 'bg-[var(--theme-border)]' : 'hover:bg-[var(--theme-border)]'}">File</button>
 						{#if activeMenu === 'file'}
 							<div class="absolute left-0 top-full mt-1 w-64 bg-[var(--theme-bg)] rounded-xl shadow-xl border border-[var(--theme-border)] py-1 z-[100] max-h-[calc(100vh-8rem)] overflow-y-auto">
-								<button onclick={() => { activeMenu = null; goto('/drive'); }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)]">Back to Drive</button>
+								<button onclick={() => { activeMenu = null; goto(driveHref); }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)]">Back to Drive</button>
 								{#if onFindInFiles}
 									<button onclick={() => { activeMenu = null; onFindInFiles?.(); }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)] flex items-center justify-between gap-2"><span class="flex items-center gap-2"><Icon icon="mdi:file-search-outline" class="text-base" /> Find in Files</span><span class="text-xs opacity-60">{isMac ? 'Cmd+Shift+F' : 'Ctrl+Shift+F'}</span></button>
 								{/if}
