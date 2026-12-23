@@ -72,7 +72,7 @@ Inside the editor, choose **File → Make a Copy** to copy the document or proje
 
 ## Uploaded files
 
-Images, fonts, PDFs and other files you upload appear alongside your documents. Uploading a `.typ` file creates a Typst document, uploading a `.tex` file creates a LaTeX document, and uploading an `.excalidraw` file creates a [drawing](drawings.md). If a file cannot be uploaded, the drive tells you which one and why.
+Images, fonts, PDFs and other files you upload appear alongside your documents. Uploading a `.typ` file creates a Typst document, uploading a `.tex` file creates a LaTeX document, and uploading an `.excalidraw` file creates a [drawing](drawings.md). A panel in the corner shows the progress of each file. If a file cannot be uploaded, the panel tells you which one and why.
 
 - Images and PDFs open in a viewer. Use the arrow keys to move between files and ++plus++ or ++minus++ to zoom.
 - Fonts are used automatically by every document. See [Fonts and images](fonts-and-images.md).

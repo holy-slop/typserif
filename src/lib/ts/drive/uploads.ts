@@ -1,8 +1,11 @@
+import { workspaceHeaders } from '../account/workspace';
 import type { DocumentLanguage } from '../editor/document-language';
+import { uploadQueue } from './upload-queue.svelte';
+import { sendUpload } from './upload-request';
 
 const DRAWING_EXTENSION = /\.excalidraw$/i;
 
-async function createDocument(title: string, folderId: string | null, content: string, language: DocumentLanguage | 'drawing') {
+async function createDocument(title: string, folderId: string | null, content: string, language: DocumentLanguage) {
     return fetch('/api/docs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -10,36 +13,52 @@ async function createDocument(title: string, folderId: string | null, content: s
     });
 }
 
-export type DriveUploadResult = { fontFamilies: string[]; failed: string[] };
+type UploadTarget = { folderId: string | null; latexEnabled: boolean; headers: Record<string, string> };
 
-export async function uploadToDrive(files: FileList, folderId: string | null, latexEnabled: boolean): Promise<DriveUploadResult> {
-    const fontFamilies: string[] = [];
-    const failed: string[] = [];
-    for (const file of files) {
-        const drawingMatch = file.name.match(DRAWING_EXTENSION);
-        if (drawingMatch) {
-            const created = await createDocument(file.name.slice(0, -drawingMatch[0].length), folderId, await file.text(), 'drawing');
-            if (!created.ok) failed.push(`${file.name}: ${await created.text()}`);
-            continue;
-        }
-        const sourceMatch = file.name.match(latexEnabled ? /\.(typ|tex)$/i : /\.(typ)$/i);
-        if (sourceMatch) {
-            const title = file.name.slice(0, -sourceMatch[0].length);
-            const language = sourceMatch[1].toLowerCase() === 'tex' ? 'latex' : 'typst';
-            await createDocument(title, folderId, await file.text(), language);
-            continue;
-        }
-        const form = new FormData();
-        form.append('file', file);
-        const response = await fetch(`/api/files${folderId ? `?folder_id=${folderId}` : ''}`, { method: 'POST', body: form });
-        if (!response.ok) {
-            failed.push(`${file.name}: ${await response.text()}`);
-            continue;
-        }
-        const uploaded: { font_families?: string[] } = await response.json().catch(() => ({}));
-        fontFamilies.push(...(uploaded.font_families ?? []).filter((family) => !fontFamilies.includes(family)));
+async function documentUpload(file: File, { folderId, latexEnabled }: UploadTarget): Promise<string | null> {
+    const drawingMatch = file.name.match(DRAWING_EXTENSION);
+    const sourceMatch = file.name.match(latexEnabled ? /\.(typ|tex)$/i : /\.(typ)$/i);
+    const match = drawingMatch ?? sourceMatch;
+    if (!match) return null;
+    const sourceLanguage = sourceMatch?.[1].toLowerCase() === 'tex' ? 'latex' : 'typst';
+    return JSON.stringify({
+        title: file.name.slice(0, -match[0].length),
+        folder_id: folderId || undefined,
+        content: await file.text(),
+        language: drawingMatch ? 'drawing' : sourceLanguage
+    });
+}
+
+async function uploadOne(file: File, target: UploadTarget, onProgress: (fraction: number) => void): Promise<string[]> {
+    const documentBody = await documentUpload(file, target);
+    if (documentBody !== null) {
+        await sendUpload({ url: '/api/docs', body: documentBody, headers: { ...target.headers, 'Content-Type': 'application/json' }, onProgress });
+        return [];
     }
-    return { fontFamilies, failed };
+    const form = new FormData();
+    form.append('file', file);
+    const folderQuery = target.folderId ? `?folder_id=${encodeURIComponent(target.folderId)}` : '';
+    const response = await sendUpload({ url: `/api/files${folderQuery}`, body: form, headers: target.headers, onProgress });
+    const uploaded: { font_families?: string[] } = JSON.parse(response);
+    return uploaded.font_families ?? [];
+}
+
+export async function uploadToDrive(files: File[], folderId: string | null, latexEnabled: boolean): Promise<string[]> {
+    const target: UploadTarget = { folderId, latexEnabled, headers: workspaceHeaders() };
+    const items = uploadQueue.add(files);
+    const fontFamilies = new Set<string>();
+    for (const [index, file] of files.entries()) {
+        const item = items[index];
+        uploadQueue.showProgress(item, 0);
+        try {
+            const families = await uploadOne(file, target, (fraction) => uploadQueue.showProgress(item, fraction));
+            families.forEach((family) => fontFamilies.add(family));
+            uploadQueue.complete(item);
+        } catch (error) {
+            uploadQueue.fail(item, error);
+        }
+    }
+    return [...fontFamilies];
 }
 
 export async function importWithPandoc(file: File, folderId: string | null): Promise<string> {

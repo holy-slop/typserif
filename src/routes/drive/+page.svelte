@@ -117,10 +117,10 @@
     async function handleFileUpload(e: Event) {
         const target = e.target as HTMLInputElement;
         if (!target.files || target.files.length === 0) return;
-        const { fontFamilies, failed } = await uploadToDrive(target.files, currentFolderId, $latexEnabledStore);
+        const fontFamilies = await uploadToDrive(chosenFiles, currentFolderId, $latexEnabledStore);
+        const chosenFiles = Array.from(target.files);
         target.value = '';
         loadDocs();
-        if (failed.length) alert(`Some files could not be uploaded:\n${failed.join('\n')}`);
         if (fontFamilies.length) alert(`${fontFamilies.join(', ')} ${fontFamilies.length === 1 ? 'was' : 'were'} added to your fonts instead of the drive. Manage them in Settings, Fonts.`);
     }
 

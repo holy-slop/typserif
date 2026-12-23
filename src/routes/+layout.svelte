@@ -13,6 +13,7 @@
 	import { brandingStore, loadBranding, faviconUrl, applyAccentColor } from '#lib/ts/themes/branding';
 	import BrandingCredit from '#lib/components/BrandingCredit.svelte';
 	import ShortcutsDialog from '#lib/components/ShortcutsDialog.svelte';
+	import UploadPanel from '#lib/components/drive/UploadPanel.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
 	import { reportPageLoad } from '#lib/ts/site/page-load';
 	import { retainPreviewCacheFor } from '#lib/ts/preview/cache';
@@ -97,6 +98,7 @@
 		<BrandingCredit />
 	{/if}
 	<ShortcutsDialog />
+	<UploadPanel />
 	<Toasts />
 {:else}
 	<div class="min-h-screen w-full flex items-center justify-center bg-[var(--color-surface-muted)]">

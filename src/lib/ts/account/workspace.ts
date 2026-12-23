@@ -114,6 +114,11 @@ export function withWorkspace(url: string): string {
     return `${url}${url.includes('?') ? '&' : '?'}workspace=${encodeURIComponent(teamId)}`;
 }
 
+export function workspaceHeaders(): Record<string, string> {
+    const teamId = workspaceForPage(window.location.pathname);
+    return teamId ? { 'X-Workspace': teamId } : {};
+}
+
 let headerInstalled = false;
 
 export function installWorkspaceHeader() {
