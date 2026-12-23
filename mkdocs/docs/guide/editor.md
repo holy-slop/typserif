@@ -125,6 +125,8 @@ The **Insert** button adds things at the cursor:
 |---|---|
 | Image | Search the images in your drive (and, in a project, the project's own images), or upload a new one with the button, by dropping it in, or by pasting it. Picking a drive image in a project copies it into the project. Type to search, use the arrow keys to pick, and press ++enter++ to insert. |
 | Table | Choose how many rows and columns, with an optional header row and caption. |
+| Figure grid | Put several images side by side with (a), (b), (c) under them. In a Typst file you can also zoom into the same area of every image: drag on the first one to choose the area. To change it later, edit the `zoom-area` line. |
+| Notation table | List the symbols used in your math. Choose which ones to include and write what they mean. Meanings written as "where $x$ is the ..." are filled in for you. |
 | Document | Include another document you own or that is shared with you. |
 | Symbol | Search math and text symbols by name, such as "arrow" or "alpha". |
 | Emoji | Search emoji by name. |
@@ -195,11 +197,11 @@ These are the shortcuts out of the box. On a Mac, use ++cmd++ instead of ++ctrl+
 | ++ctrl+h++ | Find and replace |
 | ++ctrl+alt+m++ | Comment on the selected text |
 | ++shift+alt+f++ | Format a Typst file |
-| ++ctrl+z++ and ++ctrl+y++ | Undo and redo |
-
 | ++f12++ or ++ctrl++ and click | Go to where a label, citation or function is defined |
 | ++f2++ | Rename a label, citation key or function everywhere it is used |
 | ++shift+f12++ | Find where something is used |
+| ++ctrl+z++ and ++ctrl+y++ | Undo and redo |
+
 ## Saving
 
 Everything you type is saved automatically every few seconds. **Versions**, which are snapshots you can go back to, are saved when people leave the document or when you press ++ctrl+s++. See [Version history](collaboration.md#version-history). Projects keep versions of the whole project. See [Projects](projects.md#version-history).

@@ -8,7 +8,7 @@ const LATEX_REPLACEMENTS: Record<string, string> = {
     '^': '\\textasciicircum{}'
 };
 
-function escapeTypstText(text: string) {
+export function escapeTypstText(text: string) {
     return text.replace(TYPST_SPECIAL_CHARACTERS, '\\$&').replace(TYPST_LINE_MARKER, '\\$&');
 }
 
@@ -23,4 +23,8 @@ export function typstFigure(code: string, caption: string) {
 
 export function latexFigure(code: string, caption: string) {
     return `\\begin{figure}[htbp]\n  \\centering\n  ${code}\n  \\caption{${escapeLatexText(caption)}}\n\\end{figure}`;
+}
+
+export function latexTableFigure(code: string, caption: string) {
+    return `\\begin{table}[htbp]\n  \\centering\n  \\caption{${escapeLatexText(caption)}}\n  ${code}\n\\end{table}`;
 }

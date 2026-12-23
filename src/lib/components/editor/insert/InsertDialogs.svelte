@@ -12,6 +12,10 @@
     import PromptModal from '#lib/components/PromptModal.svelte';
     import { imageFileName } from '#lib/ts/drawing/image-copies';
     import { attachImagePaste } from '#lib/ts/editor/image-paste';
+    import FigureGridModal from './FigureGridModal.svelte';
+    import NotationModal from './NotationModal.svelte';
+    import { openFiles } from '#lib/ts/collab/yjs-project';
+    import { gridImageSource } from '#lib/ts/editor/figures/grid-images';
     import InsertImageModal from './InsertImageModal.svelte';
     import InsertTableModal from './InsertTableModal.svelte';
     import InsertDocumentModal from './InsertDocumentModal.svelte';
@@ -54,6 +58,13 @@
     }
 
     let tableSyntax = $derived<'typst' | 'latex'>(imageFormat === latexImageFormat ? 'latex' : 'typst');
+
+    async function mathTexts() {
+        const extension = tableSyntax === 'latex' ? /\.tex$/i : /\.typ$/i;
+        const projectTexts = openFiles().filter((file) => extension.test(file.path)).map((file) => file.text.toString());
+        return projectTexts.length > 0 ? projectTexts : [$editorViewStore?.state.doc.toString() ?? ''];
+    }
+
     let foundTable = $state<FoundTable | null>(null);
     let tableGrid = $state<TableGrid | null>(null);
 
@@ -110,6 +121,10 @@
     <TableEditorModal grid={tableGrid} editing={foundTable !== null} onSave={saveTable} onClose={close} />
 {:else if $insertDialogStore === 'data-table' && dataFiles}
     <DataTableModal store={dataFiles} syntax={tableSyntax} {activePath} onInsert={insertAsBlock} onClose={close} />
+{:else if $insertDialogStore === 'figure-grid'}
+    <FigureGridModal source={gridImageSource(imageLibrary, resolvedImageFormat, tableSyntax)} syntax={tableSyntax} documentText={$editorViewStore?.state.doc.toString() ?? ''} onInsert={insertAsBlock} onClose={close} />
+{:else if $insertDialogStore === 'notation'}
+    <NotationModal loadTexts={mathTexts} syntax={tableSyntax} onInsert={insertAsBlock} onClose={close} />
 {:else if $insertDialogStore === 'new-drawing'}
     <PromptModal
         title="New drawing"
