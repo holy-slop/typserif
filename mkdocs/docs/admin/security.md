@@ -25,6 +25,7 @@ At least one two-factor method must stay on, because administrators need two-fac
 Typserif also limits these, and the limits cannot be changed:
 
 - **Registration**: 15 attempts for one email address and 60 from one network address in an hour. Behind a reverse proxy, set `TRUST_PROXY_HEADERS` so people do not share one limit.
+- **Invitations**: each person can invite 100 people an hour, to items and teams together.
 - **Changing an email address** asks for the current password, unless the account has none. Wrong passwords there and when changing a password follow the lockout settings above.
 
 A warning appears here while `PUBLIC_URL` is not set.

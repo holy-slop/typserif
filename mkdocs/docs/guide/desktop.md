@@ -5,10 +5,10 @@
 ## What it does
 
 - Write Typst offline, with a live preview and the same kind of editor as the web app.
-- Write basic LaTeX in `.tex` files and projects too, with a LaTeX toolbar. The app previews LaTeX with a simpler converter. For packages, `\input` and bibliographies, download Tectonic in the app's **Settings → System**, and only open LaTeX files you trust. See [LaTeX documents](latex.md).
+- Write basic LaTeX in `.tex` files and projects too, with a LaTeX toolbar. The app previews LaTeX with a simpler converter. For packages, `\input` and bibliographies, download Tectonic in the app's **Settings → System**. On Windows and macOS, LaTeX files can then read other files on your computer, so only open ones you trust. See [LaTeX documents](latex.md).
 - Add references by DOI, arXiv, PubMed, PMC or Semantic Scholar ID and sync Zotero into bibliography files, like the web editor's [citation tools](citations.md). Connect Zotero in the app's own **Settings → Citations**.
 - Manage your reference libraries from **References** in the sidebar, and cite from them in the **Library** tab of **Citations**.
-- Draw with Excalidraw, on your computer as `.excalidraw` files with an SVG copy for `#image`, or in the cloud live with people on the web.
+- Draw with Excalidraw, on your computer as `.excalidraw` files that `#image("Drawing-name.svg")` can show, or in the cloud live with people on the web.
 - Turn Word files, Google Docs downloaded as Word, and Notion exports into projects with their pictures.
 - Keep fonts for every document on your computer in **Fonts**, and download your account's and teams' fonts from Typserif.
 - Stay signed in to several accounts and switch between them from the account menu.
@@ -53,6 +53,10 @@
 4. Paste the key into the app.
 
 The app now shows your account picture and your Typserif files.
+
+Use an address that starts with `https://`. The app warns you about `http://` addresses of other computers, because others on the network could read your sign-in and documents.
+
+The key is kept in the keychain of your computer, together with your Git tokens and Zotero key. On Linux without a keychain, they are kept in a file only your user account can read.
 
 ## Managing devices
 

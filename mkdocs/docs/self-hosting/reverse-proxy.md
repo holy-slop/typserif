@@ -112,3 +112,15 @@ Traefik, Nginx Proxy Manager, Cloudflare Tunnel and others work too. Whatever yo
 - Open your domain. You should see the Typserif sign-in page with a padlock in the address bar.
 - Open a document in two browsers. Typing in one should show up in the other straight away. If not, WebSockets are not getting through. An empty preview that never loads can have the same cause.
 - **Site Settings → Security → Authentication** warns you if `PUBLIC_URL` is missing.
+
+## Security headers
+
+Typserif sends these headers itself, so the proxy does not need to add them:
+
+| Header | Value |
+|---|---|
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `same-origin` |
+| `X-Frame-Options` | `SAMEORIGIN` |
+| `Permissions-Policy` | Turns off the camera, microphone, location, payments, screen capture, and USB, serial, HID and MIDI devices. |
+| `Strict-Transport-Security` | `max-age=31536000`, only when `PUBLIC_URL` starts with `https://`. |

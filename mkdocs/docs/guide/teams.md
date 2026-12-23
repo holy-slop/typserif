@@ -43,7 +43,7 @@ Every team also has a shared reference library on the **References** page, see [
 
 **Members** lists everyone in the team. Larger teams get a search box.
 
-- **Invite** someone by name or email and choose a role. Suggestions work as in [Sharing with people](sharing.md#sharing-with-people). If email is set up, they get a message with a link.
+- **Invite** someone by name or email and choose a role. Suggestions work as in [Sharing with people](sharing.md#sharing-with-people). If email is set up, they get a message with a link. You can invite up to 100 people an hour, counting people you share items with.
 - **Change** someone's role or **remove** them.
 - **Make owner** hands the team to another member. You stay on as an admin.
 
