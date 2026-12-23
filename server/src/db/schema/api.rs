@@ -146,6 +146,14 @@ pub const TABLES: &[Table] = &[
         constraints: &["UNIQUE (package_id, version)"],
     },
     Table {
+        name: "retired_package_versions",
+        columns: &[
+            plain("package", "TEXT PRIMARY KEY"),
+            created_at("created_at"),
+        ],
+        constraints: &[],
+    },
+    Table {
         name: "package_files",
         columns: &[
             plain("id", "TEXT PRIMARY KEY"),

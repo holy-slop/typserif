@@ -8,7 +8,8 @@ use crate::{
     accounts::signed_in::ActingAccount,
     packages::models::{Package, PackageVersion},
     packages::policy::{is_admin, load_policy},
-    packages::visibility,
+    packages::{retired, visibility},
+    http::server_errors::hidden,
     AppState,
 };
 use crate::db::sql;
@@ -44,7 +45,7 @@ pub async fn list_versions(
     .bind(&package.id)
     .fetch_all(&state.db)
     .await
-    .map_err(crate::http::server_errors::hidden)?;
+    .map_err(hidden)?;
 
     Ok(Json(versions))
 }
@@ -59,23 +60,15 @@ pub async fn delete_package(
         return Err((StatusCode::FORBIDDEN, "Only administrators can delete packages".to_string()));
     }
 
-    let result = if user_is_admin {
-        sqlx::query(sql("DELETE FROM packages WHERE id = $1"))
-            .bind(&package_id)
-            .execute(&state.db)
-            .await
-    } else {
-        sqlx::query(sql("DELETE FROM packages WHERE id = $1 AND owner_id = $2"))
-            .bind(&package_id)
-            .bind(&user_id)
-            .execute(&state.db)
-            .await
-    }
-    .map_err(crate::http::server_errors::hidden)?;
+    let package = visibility::find_by_id(&state, &package_id)
+        .await?
+        .filter(|package| user_is_admin || package.owner_id == user_id)
+        .ok_or((StatusCode::NOT_FOUND, "Package not found or unauthorized".to_string()))?;
 
-    if result.rows_affected() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Package not found or unauthorized".to_string()));
-    }
+    let mut transaction = state.db.begin().await.map_err(hidden)?;
+    retired::retire_versions(&mut transaction, &package).await.map_err(hidden)?;
+    sqlx::query(sql("DELETE FROM packages WHERE id = $1")).bind(&package.id).execute(&mut *transaction).await.map_err(hidden)?;
+    transaction.commit().await.map_err(hidden)?;
 
     Ok(StatusCode::NO_CONTENT)
 }

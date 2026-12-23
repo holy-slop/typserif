@@ -10,6 +10,7 @@ use crate::{
     packages::manifest::Manifest,
     packages::policy::{is_admin, load_policy, PackagePolicy},
     packages::publishers,
+    packages::retired,
     packages::visibility,
     sharing::access::{project_access, AccessRole},
     AppState,
@@ -124,6 +125,9 @@ pub async fn publish_project(state: &AppState, user_id: &str, payload: PublishPa
     let handle = handles::claim(state, &publisher_id).await?;
     let existing = visibility::find_owned(state, &publisher_id, &name).await?;
 
+    if retired::is_retired(state, &handle, &name, &version).await.map_err(crate::http::server_errors::hidden)? {
+        return Err((StatusCode::CONFLICT, format!("Version {version} was deleted before and cannot be used again. Publish a new version")));
+    }
     if let Some(package) = &existing {
         check_new_version(state, &policy, &package.id, &version).await?;
     }
