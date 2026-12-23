@@ -1,40 +1,40 @@
 ## Before you update
 
-- **Back up your data first.** This version adds columns and tables to the database when it starts. See [updates and backups](https://sudotea.github.io/Typserif/self-hosting/updates-and-backups/).
-- This release includes 2.5.3, which was not published on its own. It fixes several security problems. Please update soon, above all if your server allows public registration together with single sign-on or email codes.
-- Single sign-on and directory sign-in no longer connect to an existing account whose email was never verified. Those people reset their password once, or an administrator confirms their address. Accounts that are already connected keep working. See [who gets in](https://sudotea.github.io/Typserif/self-hosting/sign-in/#who-gets-in).
-- Resetting a forgotten password, a temporary password and an administrator's **Sign out everywhere** now also delete the account's app passwords and API keys. Create new ones afterwards.
-- Log lines look different. Set `LOG_FORMAT=full` if a tool reads your logs.
+- **Back up your data first.** This version adds a table to the database when it starts. See [updates and backups](https://sudotea.github.io/Typserif/self-hosting/updates-and-backups/).
+- A package version that is deleted can no longer be published again under the same number. Publish a new version instead.
+- Each person can invite up to 100 people an hour, to items and teams together.
+- Update the server before [Typserif Desktop 2.5.3](https://github.com/sudotea/typserif-desktop/releases), which uses the new routes.
 
 ## Additions
 
-- An [API](https://sudotea.github.io/Typserif/api/) to create, edit and review documents and projects, upload files, and pull and push Git. Off until an administrator allows it in **Site Settings → API Access** (d090942)
-- Connect apps with a one-time code instead of copying a key (3e87572, 726696b)
-- [Typserif MCP](https://sudotea.github.io/Typserif/guide/mcp/) connects Claude, ChatGPT, Gemini and others to your documents (f4d3cb7)
-- Connected apps show at the top of the editor while they edit, and you can follow them (c412450)
-- Select items in the drive by dragging a box around them (873ad19)
-- People can register through a sign-in provider such as Keycloak, even when public registration is off, by oskardotglobal in #80 (d78c148, 4f8d8ac)
-- `SSO_REGISTRATION_PROVIDER`, `SSO_AUTO_CREATE_ACCOUNTS` and a registration URL for each provider (d78c148)
+- Open PDF, Markdown, CSV, Excel, Word and ZIP files as full pages, and highlight, draw on and add notes to PDFs (a2c7911)
+- Export PDF/A and PDF/UA (1038968)
+- Drag a heading in the outline to move its whole section (69d8e06)
+- Rename a label or citation key everywhere with `F2`, and follow it with Ctrl+click (0fcc326)
+- Compare versions as finished pages (c8cab21)
+- Figure grids with zoomed areas, and notation tables (2e0f471)
+- Progress for each file while uploading (bbaafcd)
 
 ## Improvements
 
-- While you type, pages out of view are sent once you pause, so long documents respond faster, by oskardotglobal in #78 (ac713d7)
-- Large images no longer slow down drive thumbnails (398f4be)
-- Easier to read server logs (5b29e35)
-- The starter homepage links to Typserif MCP and the Discord (f0b0daf)
+- The drive opens faster (c4510db)
+- The trash, recent items, ownership transfers and snippets load faster (5000ce5)
+- Previews and larger API responses are compressed, and preview pages show as images, so long documents are lighter (c7eac39, 5a247d5)
+- Recent items have their own page in the sidebar (#83, 65d67c4)
+- Typserif Desktop can manage teams, packages, snippets and public links, and syncs with fewer requests (79fe943, 0e2e6ac)
 
 ## Fixes
 
-- LaTeX documents no longer crash when they open, by Eryc123Y in #82 (2127810)
-- Menus open above the find bar (d32ebf8)
-- A failed WebDAV move no longer puts files in the trash (b987bc8)
+- Going back from an editor returns to the folder the item is in (#84, 65d67c4)
+- Images show in the cards of Markdown documents (2a3b7b4)
+- Copies of Typserif that share Redis exchange what they missed after the connection comes back (a96911d)
 
 ## Security
 
-- Single sign-on and email codes no longer give access to an account that someone else registered with your email address (9de1a17)
-- Resetting a password ends all access, including app passwords and API keys (9de1a17)
-- Changing where a backup goes asks for its password or secret key again (f4dfcb1)
-- S3 backups cannot be pointed at private addresses through redirects or misleading addresses (f4dfcb1)
-- Cleaned SVGs no longer keep comments and processing instructions (4da3ba8)
+- Deleted package versions cannot be replaced with different code (507cb8a)
+- Invitations are limited for each person (7fc6474)
+- A Zotero sync stops when the person who set it up can no longer edit the item (f21029d)
+- Revoked devices and people are disconnected even when Redis was down at the time (a96911d)
+- A `Permissions-Policy` header turns off the camera, microphone, location and other devices (f21029d)
 
-**Full Changelog**: https://github.com/sudotea/Typserif/compare/2.5.2...2.5.4
+**Full Changelog**: https://github.com/sudotea/Typserif/compare/2.5.4...2.5.5
