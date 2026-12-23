@@ -76,6 +76,7 @@ pub async fn add_member(
     let new_role = TeamRole::parse_assignable(&payload.role)?;
     check_authority(actor_role, TeamRole::Member, Some(new_role))?;
 
+    crate::sharing::invitation_limit::check(&user_id)?;
     let member_id = lookup::shareable_user_id(&state, &payload.email).await?;
     if super::membership(&state, &team_id, &member_id).await.is_some() {
         return Err((StatusCode::CONFLICT, "That person is already in the team".to_string()));
