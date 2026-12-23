@@ -7,8 +7,6 @@
     import Navbar from '#lib/components/drive/Navbar.svelte';
     import FilePreviewModal from '#lib/components/drive/FilePreviewModal.svelte';
     import DriveFilters from '#lib/components/drive/DriveFilters.svelte';
-    import DriveGridView from '#lib/components/drive/DriveGridView.svelte';
-    import DriveListView from '#lib/components/drive/DriveListView.svelte';
     import { driveViewModeStore } from '#lib/ts/store';
     import {
         defaultFilters,
@@ -18,10 +16,6 @@
         type DriveFilters as DriveFilterState,
         type ViewMode
     } from '#lib/ts/drive/filters';
-    import ShareModal from '#lib/components/ShareModal.svelte';
-    import PromptModal from '#lib/components/PromptModal.svelte';
-    import ConfirmModal from '#lib/components/ConfirmModal.svelte';
-    import InfoModal from '#lib/components/drive/InfoModal.svelte';
     import DriveSidebar from '#lib/components/drive/DriveSidebar.svelte';
     import DriveHeader from '#lib/components/drive/DriveHeader.svelte';
     import IncomingTransfers from '#lib/components/drive/IncomingTransfers.svelte';
@@ -32,84 +26,45 @@
     import TagPickerModal from '#lib/components/drive/tags/TagPickerModal.svelte';
     import RecentItems from '#lib/components/drive/RecentItems.svelte';
     import { driveLocationUrl, fetchFolderPath, readDriveLocation, type DriveLocation, type DriveView, type FolderPath } from '#lib/ts/drive/folder-location';
-    import NewDrawingModal from '#lib/components/drive/NewDrawingModal.svelte';
-    import DocumentImportModal from '#lib/components/drive/DocumentImportModal.svelte';
-    import { templateParameter, type TemplateChoice } from '#lib/ts/drawing/templates';
     import { saveFolderColor } from '#lib/ts/drive/folder-colors';
     import { activeTeamStore, refreshTeams, teamsStore, type TeamSummary } from '#lib/ts/account/workspace';
     import { teamIcon } from '#lib/ts/account/team-icons';
-    import { languageLabel, type DocumentLanguage } from '#lib/ts/editor/document-language';
     import { emptySearch, matchesItem, tokenValue, type DriveSearch } from '#lib/ts/drive/search';
     import ContentSearchResults from '#lib/components/drive/ContentSearchResults.svelte';
-    import LanguagePicker from '#lib/components/drive/LanguagePicker.svelte';
     import { latexEnabledStore, loadLatexPolicy } from '#lib/ts/preview/latex-policy';
     import { loadZipImportPolicy, zipImportEnabledStore } from '#lib/ts/drive/zip-import-policy';
+    import DriveCreateDialogs from '#lib/components/drive/DriveCreateDialogs.svelte';
+    import DriveItemDialogs from '#lib/components/drive/DriveItemDialogs.svelte';
+    import DriveItems from '#lib/components/drive/DriveItems.svelte';
+    import { DriveListing, SharedListing } from '#lib/ts/drive/listing.svelte';
+    import { ItemDialogs } from '#lib/ts/drive/item-dialogs.svelte';
+    import { moveDroppedItems } from '#lib/ts/drive/drop';
+    import type { CreateDialog } from '#lib/ts/drive/create-requests';
     import DriveContextMenu from '#lib/components/drive/DriveContextMenu.svelte';
     import { driveCreateItems, driveImportItems } from '#lib/ts/drive/create-items';
     import { itemMenuGroups, workspaceMenuGroups, type DriveMenu, type MenuAction } from '#lib/ts/drive/context-menu';
     import DriveSelectionActions from '#lib/components/drive/DriveSelectionActions.svelte';
-    import GitImportModal from '#lib/components/git/GitImportModal.svelte';
-    import ZipImportModal from '#lib/components/drive/ZipImportModal.svelte';
     import { DriveSelection, entryKey, selectionKey } from '#lib/ts/drive/selection.svelte';
     import { DragSelect } from '#lib/ts/drive/drag-select.svelte';
     import SelectionBox from '#lib/components/drive/SelectionBox.svelte';
-    import { isMovable, itemEndpoint, moveEntries } from '#lib/ts/drive/bulk';
-    import { announceDeleted, announceMoved, announceRenamed, canUndoDelete, movedItems } from '#lib/ts/drive/undo';
     import { importWithPandoc, uploadToDrive } from '#lib/ts/drive/uploads';
-    import { createMarkdownFile, textFilePage } from '#lib/ts/drive/text-files';
     import { filePage, isMediaFile, type DriveFile } from '#lib/ts/drive/file-pages';
-    import { deletionNotice, trashRetentionStore } from '#lib/ts/drive/trash';
     import { duplicateItem, type DuplicateKind } from '#lib/ts/drive/duplicates';
 
-    let documents = $state<any[]>([]);
-    let folders = $state<any[]>([]);
-    let projects = $state<any[]>([]);
-    let files = $state<any[]>([]);
+    const listing = new DriveListing();
+    const shared = new SharedListing();
     let currentFolderId = $state<string | null>(null);
     let folderPath = $state<{id: string, name: string}[]>([]);
-    let showCreateFolderModal = $state(false);
-    let newFolderName = $state('');
-    let loading = $state(true);
-    let showCreateModal = $state(false);
-    let showCreateProjectModal = $state(false);
-    let showGitImport = $state(false);
-    let showZipImport = $state(false);
-    let newDocTitle = $state('');
-    let newDocLanguage = $state<DocumentLanguage>('typst');
-    let showCreateDrawingModal = $state(false);
-    let showCreateMarkdownModal = $state(false);
-    let newProjectLanguage = $state<DocumentLanguage>('typst');
-    let dragOverFolderId = $state<string | null>(null);
+    let createDialog = $state<CreateDialog | null>(null);
+    let activeMenu = $state<string | null>(null);
     let dragOverBreadcrumbIndex = $state<number | null>(null);
     let fileInput = $state<HTMLInputElement | null>(null);
     let importFileInput = $state<HTMLInputElement | null>(null);
-    let showDocumentImport = $state(false);
     let isImporting = $state(false);
-    
-    let showDeleteModal = $state(false);
-    let deleteTarget = $state<{id: string, type: 'document'|'folder'|'file'|'project', name: string} | null>(null);
+    const itemDialogs = new ItemDialogs({ listing, reload: () => loadDocs(), closeMenu: () => (activeMenu = null) });
 
-    function openDelete(id: string, type: 'document'|'folder'|'file'|'project', name: string) {
-        deleteTarget = { id, type, name };
-        activeMenu = null;
-        if (canUndoDelete($trashRetentionStore)) confirmDelete();
-        else showDeleteModal = true;
-    }
-
-    async function confirmDelete() {
-        if (!deleteTarget) return;
-        const { id, type, name } = deleteTarget;
-        
-        const res = await fetch(itemEndpoint(type, id), { method: 'DELETE' });
-        if (res.ok) {
-            if (type === 'document') documents = documents.filter(d => d.id !== id);
-            if (type === 'folder') folders = folders.filter(f => f.id !== id);
-            if (type === 'file') files = files.filter(f => f.id !== id);
-            if (type === 'project') projects = projects.filter(p => p.id !== id);
-            if (canUndoDelete($trashRetentionStore)) announceDeleted([{ category: type, id }], `'${name}'`, loadDocs);
-        }
-        showDeleteModal = false;
-        deleteTarget = null;
+    function loadDocs() {
+        return listing.load($activeTeamStore?.id ?? null, currentFolderId);
     }
 
     async function handleFileUpload(e: Event) {
@@ -129,78 +84,6 @@
             await loadDocs();
         } catch (err) {
             alert((err as Error).message);
-        }
-    }
-
-    let listedPlace: string | null = null;
-    let latestLoad = 0;
-
-    function startLoading(place: string) {
-        if (place !== listedPlace) {
-            folders = [];
-            projects = [];
-            documents = [];
-            files = [];
-            listedPlace = null;
-            loading = true;
-        }
-        latestLoad += 1;
-        return latestLoad;
-    }
-
-    async function readList(response: Response, previous: any[]): Promise<any[]> {
-        return response.ok ? response.json() : previous;
-    }
-
-    async function loadDocs() {
-        const place = `${$activeTeamStore?.id ?? ''}/${currentFolderId ?? ''}`;
-        const load = startLoading(place);
-        try {
-            const folderQuery = currentFolderId ? `?parent_id=${currentFolderId}` : '';
-            const docQuery = currentFolderId ? `?folder_id=${currentFolderId}` : '';
-            const fileQuery = currentFolderId ? `?folder_id=${currentFolderId}` : '';
-            
-            const [resFolders, resProjects, resDocs, resFiles] = await Promise.all([
-                fetch(`/api/folders${folderQuery}`),
-                fetch(`/api/projects${docQuery}`),
-                fetch(`/api/docs${docQuery}`),
-                fetch(`/api/files${fileQuery}`)
-            ]);
-            
-            const lists = await Promise.all([
-                readList(resFolders, folders),
-                readList(resProjects, projects),
-                readList(resDocs, documents),
-                readList(resFiles, files)
-            ]);
-            if (load !== latestLoad) return;
-            [folders, projects, documents, files] = lists;
-            listedPlace = place;
-        } finally {
-            if (load === latestLoad) loading = false;
-        }
-    }
-
-    function openCreateFolderModal() {
-        newFolderName = 'New Folder';
-        showCreateFolderModal = true;
-    }
-
-    async function createFolder(name: string) {
-        if (!name.trim()) return;
-
-        const body: any = { name: name.trim() };
-        if (currentFolderId) body.parent_id = currentFolderId;
-
-        const res = await fetch('/api/folders', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
-        });
-        
-        if (res.ok) {
-            showCreateFolderModal = false;
-            loadDocs();
         }
     }
 
@@ -272,7 +155,7 @@
 
     async function openFolderOrRoot({ folderId, ownerId }: DriveLocation) {
         const address = shownAddress;
-        loading = true;
+        listing.loading = true;
         view = 'drive';
         teamsRequest ??= refreshTeams();
         if (folderId || ownerId || $activeTeamStore) await teamsRequest;
@@ -303,58 +186,9 @@
 
     async function changeFolderColor(folder: any, color: string | null) {
         try {
-            const savedColor = await saveFolderColor(folder.id, color);
-            folders = folders.map((item) => (item.id === folder.id ? { ...item, color: savedColor } : item));
+            listing.setFolderColor(folder.id, await saveFolderColor(folder.id, color));
         } catch (err) {
             alert((err as Error).message);
-        }
-    }
-
-    function openCreateModal(language: DocumentLanguage) {
-        newDocTitle = 'Untitled Document';
-        newDocLanguage = language;
-        showCreateModal = true;
-    }
-
-    async function createDoc(title: string) {
-        if (!title.trim()) return;
-
-        const res = await fetch('/api/docs', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: title.trim(), folder_id: currentFolderId || undefined, language: newDocLanguage })
-        });
-
-        if (res.ok) {
-            const doc = await res.json();
-            showCreateModal = false;
-            goto(`/doc/${doc.id}`);
-        }
-    }
-
-    async function createDrawing(title: string, template: TemplateChoice | null = null) {
-        if (!title.trim()) return;
-        const res = await fetch('/api/docs', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: title.trim(), folder_id: currentFolderId || undefined, language: 'drawing' })
-        });
-        if (!res.ok) {
-            alert(await res.text());
-            return;
-        }
-        const drawing = await res.json();
-        showCreateDrawingModal = false;
-        goto(template ? `/drawing/${drawing.id}?template=${encodeURIComponent(templateParameter(template))}` : `/drawing/${drawing.id}`);
-    }
-
-    async function createMarkdown(title: string) {
-        try {
-            const fileId = await createMarkdownFile(title, currentFolderId);
-            showCreateMarkdownModal = false;
-            goto(textFilePage(fileId));
-        } catch (error) {
-            alert((error as Error).message);
         }
     }
 
@@ -362,27 +196,6 @@
         const url = filePage(file);
         if (url) goto(url);
         else if (isMediaFile(file)) previewFileId = file.id;
-    }
-
-    function openCreateProjectModal() {
-        newProjectLanguage = 'typst';
-        showCreateProjectModal = true;
-    }
-
-    async function createProject(name: string) {
-        if (!name.trim()) return;
-
-        const res = await fetch('/api/projects', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: name.trim(), folder_id: currentFolderId || undefined, language: newProjectLanguage })
-        });
-
-        if (res.ok) {
-            const project = await res.json();
-            showCreateProjectModal = false;
-            goto(`/project/${project.id}`);
-        }
     }
 
     async function handleImportUpload(e: Event) {
@@ -412,59 +225,10 @@
         fetchStarred();
     });
 
-    let activeMenu = $state<string | null>(null);
-
-    
     function handleWindowClick(e: MouseEvent) {
         const target = e.target as HTMLElement;
         if (!target.closest('.action-menu-container')) {
             activeMenu = null;
-        }
-    }
-
-    let showInfoModal = $state(false);
-    let selectedInfo = $state<any>(null);
-
-    let showRenameModal = $state(false);
-    let renameId = $state<string | null>(null);
-    let renameType = $state<'document'|'folder'|'file'|'project'>('document');
-    let renameTitle = $state('');
-
-    function openInfo(item: any, type: string) {
-        selectedInfo = { ...item, type };
-        showInfoModal = true;
-        activeMenu = null;
-    }
-
-    function replaceFileInList(updated: any) {
-        files = files.map((file) => (file.id === updated.id ? { ...file, ...updated } : file));
-    }
-
-    function openRename(id: string, currentTitle: string, type: 'document'|'folder'|'file'|'project') {
-        renameId = id;
-        renameTitle = currentTitle;
-        renameType = type;
-        showRenameModal = true;
-        activeMenu = null;
-    }
-
-    async function handleRename(newTitle: string) {
-        if (!newTitle.trim() || !renameId) return;
-        const renamed = { category: renameType, id: renameId };
-        const previousName = renameTitle;
-
-        const res = await fetch(itemEndpoint(renameType, renameId), {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: newTitle.trim(), name: newTitle.trim() })
-        });
-        
-        if (res.ok) {
-            showRenameModal = false;
-            loadDocs();
-            if (previousName && previousName !== newTitle.trim()) announceRenamed(renamed, previousName, newTitle.trim(), loadDocs);
-        } else {
-            alert((await res.text()) || 'This item could not be renamed.');
         }
     }
 
@@ -475,10 +239,6 @@
     let sharedFolderRole = $state<string | null>(null);
     let browsingSharedFolder = $derived(sharedFolderRole !== null);
     let inOwnDrive = $derived(view === 'drive' && !browsingSharedFolder);
-    let sharedFolders = $state<any[]>([]);
-    let sharedDocs = $state<any[]>([]);
-    let sharedProjects = $state<any[]>([]);
-    let sharedDocsLoading = $state(false);
 
     let search = $state<DriveSearch>(emptySearch());
     let previewFileId = $state<string | null>(null);
@@ -501,15 +261,15 @@
         return sortItems(entries, filters, (entry) => entry.item);
     }
 
-    let visibleFolders = $derived(visibleItems(folders, 'folder'));
-    let visibleProjects = $derived(visibleItems(projects, 'project'));
-    let visibleDocuments = $derived(visibleItems(documents, 'document'));
-    let visibleFiles = $derived(visibleItems(files, 'file'));
+    let visibleFolders = $derived(visibleItems(listing.folders, 'folder'));
+    let visibleProjects = $derived(visibleItems(listing.projects, 'project'));
+    let visibleDocuments = $derived(visibleItems(listing.documents, 'document'));
+    let visibleFiles = $derived(visibleItems(listing.files, 'file'));
 
     let previewableFiles = $derived(visibleFiles.filter(isMediaFile));
-    let visibleSharedFolders = $derived(visibleItems(sharedFolders, 'folder'));
-    let visibleSharedDocs = $derived(visibleItems(sharedDocs, 'document'));
-    let visibleSharedProjects = $derived(visibleItems(sharedProjects, 'project'));
+    let visibleSharedFolders = $derived(visibleItems(shared.folders, 'folder'));
+    let visibleSharedDocs = $derived(visibleItems(shared.documents, 'document'));
+    let visibleSharedProjects = $derived(visibleItems(shared.projects, 'project'));
 
     let listEntries = $derived(
         inSharedDrive
@@ -538,21 +298,6 @@
     }
     let headerTitle = $derived(inStarred ? 'Starred' : inRecent ? 'Recents' : inSharedDrive ? 'Shared with me' : (folderPath.at(-1)?.name ?? workspaceName));
 
-    async function loadSharedDocs() {
-        sharedDocsLoading = true;
-        try {
-            const [resFolders, resDocs, resProjects] = await Promise.all([
-                fetch('/api/folders/shared'),
-                fetch('/api/docs/shared'),
-                fetch('/api/projects/shared')
-            ]);
-            if (resFolders.ok) sharedFolders = await resFolders.json();
-            if (resDocs.ok) sharedDocs = await resDocs.json();
-            if (resProjects.ok) sharedProjects = await resProjects.json();
-        } catch {}
-        sharedDocsLoading = false;
-    }
-
     function enterView(name: DriveView) {
         search = emptySearch();
         view = name;
@@ -564,7 +309,7 @@
 
     function enterSharedDrive() {
         enterView('shared');
-        loadSharedDocs();
+        shared.load();
     }
 
     const enterStarred = () => enterView('starred');
@@ -631,13 +376,13 @@
     let createItems = $derived(
         driveCreateItems({
             latexEnabled: $latexEnabledStore,
-            onNewDocument: () => openCreateModal('typst'),
-            onNewLatexDocument: () => openCreateModal('latex'),
-            onNewProject: openCreateProjectModal,
-            onNewDrawing: () => (showCreateDrawingModal = true),
-            onNewMarkdown: () => (showCreateMarkdownModal = true),
+            onNewDocument: () => (createDialog = { kind: 'document', language: 'typst' }),
+            onNewLatexDocument: () => (createDialog = { kind: 'document', language: 'latex' }),
+            onNewProject: () => (createDialog = { kind: 'project', language: 'typst' }),
+            onNewDrawing: () => (createDialog = { kind: 'drawing' }),
+            onNewMarkdown: () => (createDialog = { kind: 'markdown' }),
             onNewFromTemplate: () => goto(currentFolderId ? `/drive/new?folder=${encodeURIComponent(currentFolderId)}` : '/drive/new'),
-            onNewFolder: openCreateFolderModal
+            onNewFolder: () => (createDialog = { kind: 'folder' })
         })
     );
     let importItems = $derived(
@@ -646,15 +391,15 @@
             isImporting,
             onUploadFiles: () => fileInput?.click(),
             onImport: () => importFileInput?.click(),
-            onImportDocument: () => (showDocumentImport = true),
-            onImportZip: () => (showZipImport = true),
-            onImportGit: () => (showGitImport = true)
+            onImportDocument: () => (createDialog = { kind: 'import-document' }),
+            onImportZip: () => (createDialog = { kind: 'import-zip' }),
+            onImportGit: () => (createDialog = { kind: 'import-git' })
         })
     );
     let contextMenu = $state<DriveMenu | null>(null);
 
     function viewActions(): MenuAction[] {
-        const actions: MenuAction[] = [{ label: 'Refresh', icon: 'mdi:refresh', run: () => (inSharedDrive ? loadSharedDocs() : loadDocs()) }];
+        const actions: MenuAction[] = [{ label: 'Refresh', icon: 'mdi:refresh', run: () => (inSharedDrive ? shared.load() : loadDocs()) }];
         if (selectionEnabled && orderedEntries.length > 0) {
             actions.unshift({ label: 'Select all', icon: 'mdi:select-all', run: () => selection.selectAll(orderedEntries.map(entryKey)) });
         }
@@ -670,11 +415,11 @@
             openFolder: navigateToFolder,
             openPage: (url) => goto(url),
             openPreview: openDriveFile,
-            showInfo: openInfo,
-            share: shareItem,
-            rename: openRename,
+            showInfo: itemDialogs.showInfo,
+            share: itemDialogs.share,
+            rename: itemDialogs.startRename,
             duplicate,
-            remove: openDelete
+            remove: itemDialogs.startDelete
         });
     }
 
@@ -692,71 +437,10 @@
         contextMenu = { x: e.clientX, y: e.clientY, groups, folder };
     }
 
-    type ShareKind = 'document' | 'project' | 'folder';
-
-    let showShareModal = $state(false);
-    let shareTarget = $state<{ id: string; kind: ShareKind; drawing: boolean } | null>(null);
-
-    function shareItem(item: any, kind: ShareKind = 'document') {
-        shareTarget = { id: item.id, kind, drawing: kind === 'document' && item.language === 'drawing' };
-        showShareModal = true;
-        activeMenu = null;
-    }
-
-    async function handleDrop(e: DragEvent, targetFolderId: string | null) {
-        e.preventDefault();
-        dragOverFolderId = null;
+    function moveDropped(event: DragEvent, targetFolderId: string | null) {
+        event.preventDefault();
         dragOverBreadcrumbIndex = null;
-        
-        const dataString = e.dataTransfer?.getData('text/plain');
-        if (!dataString) return;
-
-        try {
-            let data;
-            try {
-                data = JSON.parse(dataString);
-            } catch (err) {
-                data = { type: 'document', id: dataString };
-            }
-
-            const { type, id } = data;
-
-            if (selection.count > 1 && selection.has(`${type}:${id}`)) {
-                const moved = movedItems(selectedEntries.filter(isMovable), currentFolderId);
-                const failed = await moveEntries(selectedEntries, targetFolderId);
-                selection.clear();
-                loadDocs();
-                if (failed > 0) alert(`${failed} ${failed === 1 ? 'item' : 'items'} could not be moved.`);
-                else announceMoved(moved, loadDocs);
-                return;
-            }
-            
-            let endpoint = '';
-            if (type === 'document') {
-                endpoint = `/api/docs/${id}`;
-            } else if (type === 'file') {
-                endpoint = `/api/files/${id}`;
-            } else if (type === 'project') {
-                endpoint = `/api/projects/${id}`;
-            } else {
-                return;
-            }
-
-            const res = await fetch(endpoint, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ folder_id: targetFolderId || "" })
-            });
-            
-            if (res.ok) {
-                loadDocs();
-                announceMoved([{ category: type, id, fromFolderId: currentFolderId }], loadDocs);
-            } else {
-                alert((await res.text()) || 'This item could not be moved.');
-            }
-        } catch (err) {
-            console.error('Failed to move item', err);
-        }
+        moveDroppedItems(event, { selection, selectedEntries, currentFolderId, targetFolderId, reload: loadDocs });
     }
 </script>
 
@@ -796,7 +480,7 @@
                 {importItems}
                 {dragOverBreadcrumbIndex}
                 onNavigate={navigateToBreadcrumb}
-                onDropOnCrumb={handleDrop}
+                onDropOnCrumb={moveDropped}
                 onDragOverCrumb={(index) => dragOverBreadcrumbIndex = index}
                 onUpload={() => fileInput?.click()}
                 controls={contentSearchText === null && !inRecent ? driveControls : undefined}
@@ -806,7 +490,7 @@
                 <DriveFilters bind:filters bind:viewMode />
             {/snippet}
 
-            <IncomingTransfers onAccepted={() => (inSharedDrive ? loadSharedDocs() : loadDocs())} />
+            <IncomingTransfers onAccepted={() => (inSharedDrive ? shared.load() : loadDocs())} />
 
             {#if contentSearchText !== null}
                 <ContentSearchResults {search} text={contentSearchText} />
@@ -819,64 +503,43 @@
                     {viewMode}
                     {activeMenu}
                     setActiveMenu={(id) => activeMenu = id}
-                    {openInfo}
+                    openInfo={itemDialogs.showInfo}
                 />
             {:else if inSharedDrive}
-                {#if sharedDocsLoading}
+                {#if shared.loading}
                     <div class="min-h-[45vh] flex items-center justify-center text-[var(--color-ink-muted)]">
                         <Icon icon="mdi:loading" class="text-3xl animate-spin" />
                     </div>
-                {:else if sharedFolders.length === 0 && sharedDocs.length === 0 && sharedProjects.length === 0}
+                {:else if shared.empty}
                     <DriveEmptyState icon="mdi:account-multiple-outline" heading="Nothing shared yet" message="Folders, documents and projects other people share with you will appear here." />
                 {:else if visibleItemCount === 0}
                     <DriveEmptyState icon="mdi:magnify-remove-outline" heading="No matches" message="Nothing here matches your search." />
                 {:else}
-                    {#if viewMode === 'list'}
-                        <DriveListView
-                            entries={listEntries}
-                            readOnly
-                            {dragOverFolderId}
-                            setDragOverFolderId={(id) => dragOverFolderId = id}
-                            {navigateToFolder}
-                            {handleDrop}
-                            openPreview={openDriveFile}
-                            onRename={openRename}
-                            onDelete={(id, name, type) => openDelete(id, type, name)}
-                            onShare={shareItem}
-                            canShare={canShareItem}
-                            onInfo={openInfo}
-                        />
-                    {:else}
-                        <DriveGridView
-                            folders={visibleSharedFolders}
-                            projects={visibleSharedProjects}
-                            documents={visibleSharedDocs}
-                            readOnly
-                            canShare={canShareItem}
-                            {dragOverFolderId}
-                            setDragOverFolderId={(id) => dragOverFolderId = id}
-                            {activeMenu}
-                            setActiveMenu={(id) => activeMenu = id}
-                            {navigateToFolder}
-                            {handleDrop}
-                            {openInfo}
-                            {openRename}
-                            {openDelete}
-                            {shareItem}
-                            {duplicate}
-                            {changeFolderColor}
-                            replaceFile={replaceFileInList}
-                            openPreview={openDriveFile}
-                            {selectionFor}
-                        />
-                    {/if}
+                    <DriveItems
+                        {viewMode}
+                        entries={listEntries}
+                        folders={visibleSharedFolders}
+                        projects={visibleSharedProjects}
+                        documents={visibleSharedDocs}
+                        readOnly
+                        dialogs={itemDialogs}
+                        bind:activeMenu
+                        canShare={canShareItem}
+                        openFolder={navigateToFolder}
+                        openPreview={openDriveFile}
+                        {moveDropped}
+                        {duplicate}
+                        {changeFolderColor}
+                        replaceFile={listing.replaceFile}
+                        {selectionFor}
+                    />
                 {/if}
 
-            {:else if loading}
+            {:else if listing.loading}
                 <div class="min-h-[45vh] flex items-center justify-center text-[var(--color-ink-muted)]">
                     <Icon icon="mdi:loading" class="text-3xl animate-spin" />
                 </div>
-            {:else if documents.length === 0 && files.length === 0 && folders.length === 0 && projects.length === 0}
+            {:else if listing.empty}
                 <DriveEmptyState
                     icon={currentFolderId === null ? 'mdi:text-box-plus-outline' : 'mdi:folder-open-outline'}
                     heading={currentFolderId === null ? 'Start your first document' : 'This folder is empty'}
@@ -885,49 +548,25 @@
             {:else if visibleItemCount === 0}
                 <DriveEmptyState icon="mdi:magnify-remove-outline" heading="No matches" message="Nothing in this folder matches your search." />
             {:else}
-                {#if viewMode === 'list'}
-                    <DriveListView
-                        entries={listEntries}
-                        readOnly={ownDriveReadOnly}
-                        canShare={canShareItem}
-                        {dragOverFolderId}
-                        setDragOverFolderId={(id) => dragOverFolderId = id}
-                        {navigateToFolder}
-                        {handleDrop}
-                        openPreview={openDriveFile}
-                        onRename={openRename}
-                        onDelete={(id, name, type) => openDelete(id, type, name)}
-                        onShare={shareItem}
-                        onInfo={openInfo}
-                        onDuplicate={ownDriveReadOnly ? undefined : duplicate}
-                        onReplaced={replaceFileInList}
-                        selectionFor={(entry) => selectionFor(entry.category, entry.item)}
-                    />
-                {:else}
-                    <DriveGridView
-                        folders={visibleFolders}
-                        projects={visibleProjects}
-                        documents={visibleDocuments}
-                        files={visibleFiles}
-                        readOnly={ownDriveReadOnly}
-                        canShare={canShareItem}
-                        {dragOverFolderId}
-                        setDragOverFolderId={(id) => dragOverFolderId = id}
-                        {activeMenu}
-                        setActiveMenu={(id) => activeMenu = id}
-                        {navigateToFolder}
-                        {handleDrop}
-                        {openInfo}
-                        {openRename}
-                        {openDelete}
-                        {shareItem}
-                        {duplicate}
-                        {changeFolderColor}
-                        replaceFile={replaceFileInList}
-                        openPreview={openDriveFile}
-                        {selectionFor}
-                    />
-                {/if}
+                <DriveItems
+                    {viewMode}
+                    entries={listEntries}
+                    folders={visibleFolders}
+                    projects={visibleProjects}
+                    documents={visibleDocuments}
+                    files={visibleFiles}
+                    readOnly={ownDriveReadOnly}
+                    dialogs={itemDialogs}
+                    bind:activeMenu
+                    canShare={canShareItem}
+                    openFolder={navigateToFolder}
+                    openPreview={openDriveFile}
+                    {moveDropped}
+                    {duplicate}
+                    {changeFolderColor}
+                    replaceFile={listing.replaceFile}
+                    {selectionFor}
+                />
             {/if}
         </main>
     </div>
@@ -943,106 +582,11 @@
     <DriveSelectionActions {selection} entries={selectedEntries} rootLabel={workspaceName} {currentFolderId} onchanged={loadDocs} />
 {/if}
 
-{#if showShareModal && shareTarget}
-    <ShareModal itemId={shareTarget.id} kind={shareTarget.kind} drawing={shareTarget.drawing} onClose={() => showShareModal = false} />
-{/if}
-
-{#if showDeleteModal && deleteTarget}
-    <ConfirmModal
-        title={`Delete ${deleteTarget.type}`}
-        message={`Are you sure you want to delete '${deleteTarget.name}'? ${deleteTarget.type === 'folder' ? 'Every subfolder, document, project and file inside it will also be deleted. ' : ''}${deleteTarget.type === 'project' ? 'All of its files will also be deleted. ' : ''}${deletionNotice($trashRetentionStore)}`}
-        confirmLabel="Delete"
-        onconfirm={confirmDelete}
-        onclose={() => showDeleteModal = false}
-    />
-{/if}
-
-{#if showDocumentImport}
-    <DocumentImportModal folderId={currentFolderId} onClose={() => (showDocumentImport = false)} />
-{/if}
+<DriveItemDialogs dialogs={itemDialogs} />
+<DriveCreateDialogs bind:dialog={createDialog} folderId={currentFolderId} onchanged={loadDocs} />
 
 {#if $tagPickerStore}
     <TagPickerModal target={$tagPickerStore} />
-{/if}
-
-{#if showInfoModal && selectedInfo}
-    <InfoModal {selectedInfo} onClose={() => showInfoModal = false} />
-{/if}
-
-{#if showRenameModal}
-    <PromptModal
-        title="Rename"
-        label="New name"
-        icon="ph:pencil-simple"
-        value={renameTitle}
-        confirmLabel="Save"
-        onsubmit={handleRename}
-        onclose={() => showRenameModal = false}
-    />
-{/if}
-
-{#if showCreateModal}
-    <PromptModal
-        title={`Create ${languageLabel(newDocLanguage)} document`}
-        label="Document title"
-        icon="ph:file-plus"
-        value="Untitled Document"
-        confirmLabel="Create"
-        onsubmit={createDoc}
-        onclose={() => showCreateModal = false}
-    >
-        <LanguagePicker bind:language={newDocLanguage} />
-    </PromptModal>
-{/if}
-
-{#if showCreateDrawingModal}
-    <NewDrawingModal onCreate={createDrawing} onClose={() => (showCreateDrawingModal = false)} />
-{/if}
-
-{#if showCreateMarkdownModal}
-    <PromptModal
-        title="Create Markdown file"
-        label="File name"
-        icon="mdi:language-markdown-outline"
-        value="Untitled"
-        suffix=".md"
-        onsubmit={createMarkdown}
-        onclose={() => (showCreateMarkdownModal = false)}
-    />
-{/if}
-
-{#if showCreateProjectModal}
-    <PromptModal
-        title={`Create ${languageLabel(newProjectLanguage)} project`}
-        label="Project name"
-        icon="ph:folder-star"
-        value="Untitled Project"
-        confirmLabel="Create"
-        onsubmit={createProject}
-        onclose={() => showCreateProjectModal = false}
-    >
-        <LanguagePicker bind:language={newProjectLanguage} />
-    </PromptModal>
-{/if}
-
-{#if showZipImport}
-    <ZipImportModal folderId={currentFolderId} onimported={(projectId) => goto(`/project/${projectId}`)} onclose={() => (showZipImport = false)} />
-{/if}
-
-{#if showGitImport}
-    <GitImportModal folderId={currentFolderId} onimported={(projectId) => goto(`/project/${projectId}`)} onclose={() => (showGitImport = false)} />
-{/if}
-
-{#if showCreateFolderModal}
-    <PromptModal
-        title="Create folder"
-        label="Folder name"
-        icon="ph:folder-plus"
-        value="New Folder"
-        confirmLabel="Create"
-        onsubmit={createFolder}
-        onclose={() => showCreateFolderModal = false}
-    />
 {/if}
 
 {#if previewFileId}
