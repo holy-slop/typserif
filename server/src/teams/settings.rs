@@ -1,12 +1,12 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use axum_extra::extract::cookie::SignedCookieJar;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-use super::handlers::{account_name_for, clean_name, internal_error, session_user, team_summary, TeamSummary};
+use super::handlers::{account_name_for, clean_name, internal_error, team_summary, TeamSummary};
 use super::{require_role, ApiError, TeamRole};
+use crate::accounts::signed_in::SignedInUser;
 use crate::accounts::storage::{quota_for, usage_for, StorageUsage};
 use crate::db::sql;
 use crate::drive::folders::colors::normalized_color;
@@ -111,11 +111,10 @@ fn apply_changes(mut settings: StoredSettings, changes: TeamUpdateRequest) -> Re
 
 pub async fn update_team(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Path(team_id): Path<String>,
     Json(payload): Json<TeamUpdateRequest>,
 ) -> Result<Json<TeamSummary>, ApiError> {
-    let user_id = session_user(&jar)?;
     if !require_role(&state, &team_id, &user_id).await?.can_manage_members() {
         return Err((StatusCode::FORBIDDEN, "Only the owner and admins can change the team settings".to_string()));
     }

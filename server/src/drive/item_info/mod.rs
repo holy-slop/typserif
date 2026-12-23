@@ -3,10 +3,10 @@ mod access_list;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use axum_extra::extract::cookie::SignedCookieJar;
 use serde::Serialize;
 
 use access_list::{folder_path, person, who_has_access, AccessEntry, Person};
+use crate::accounts::signed_in::SignedInUser;
 use crate::db::sql;
 use crate::sharing::access::{document_role, folder_role};
 use crate::sharing::members::ShareKind;
@@ -143,13 +143,9 @@ async fn load_item(state: &AppState, kind: &str, id: &str, user_id: &str) -> Res
 
 pub async fn get_item_info(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Path((kind, id)): Path<(String, String)>,
 ) -> Result<Json<ItemInfo>, ApiError> {
-    let user_id = jar
-        .get("session_user_id")
-        .map(|cookie| cookie.value().to_string())
-        .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
     let (row, your_role, share_kind) = load_item(&state, &kind, &id, &user_id).await?;
 
     let is_member = your_role == "owner"

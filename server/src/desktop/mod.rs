@@ -60,7 +60,8 @@ pub struct ServerVersionInfo {
     pub features: Vec<&'static str>,
 }
 
-const DESKTOP_FEATURES: [&str; 6] = ["drawings", "references", "fonts", "renames", "drawing-scenes", "file-replace"];
+const DESKTOP_FEATURES: [&str; 8] =
+    ["drawings", "references", "fonts", "renames", "drawing-scenes", "file-replace", "teams", "content-tools"];
 
 pub async fn version_info() -> Json<ServerVersionInfo> {
     Json(ServerVersionInfo {

@@ -3,12 +3,12 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use axum_extra::extract::cookie::SignedCookieJar;
 use serde::Serialize;
 use sqlx::{Any, Transaction};
 use uuid::Uuid;
 
 use crate::{
+    accounts::signed_in::ActingAccount,
     db::sql,
     drive::{
         documents::saved_text,
@@ -32,12 +32,6 @@ pub struct DuplicateCreated {
 
 fn internal_error(error: sqlx::Error) -> ApiError {
     crate::http::server_errors::hidden(error)
-}
-
-fn session_user(jar: &SignedCookieJar) -> Result<String, ApiError> {
-    jar.get("session_user_id")
-        .map(|cookie| cookie.value().to_string())
-        .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))
 }
 
 fn copy_name(name: &str) -> String {
@@ -90,9 +84,8 @@ async fn link_file(transaction: &mut Transaction<'static, Any>, file_id: &str, d
 pub async fn duplicate_document(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    jar: SignedCookieJar,
+    ActingAccount(user_id): ActingAccount,
 ) -> Result<Json<DuplicateCreated>, ApiError> {
-    let user_id = session_user(&jar)?;
     let (document, _) = document_role(&state, &id, &Some(user_id.clone())).await.ok_or_else(forbidden)?;
     if crate::compile::latex::is_latex(&document) {
         crate::compile::latex::policy::check_enabled()?;
@@ -171,9 +164,8 @@ async fn current_file_content(state: &AppState, project_id: &str, file_id: &str,
 pub async fn duplicate_project(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    jar: SignedCookieJar,
+    ActingAccount(user_id): ActingAccount,
 ) -> Result<Json<DuplicateCreated>, ApiError> {
-    let user_id = session_user(&jar)?;
     let (project, _) = project_role(&state, &id, &Some(user_id.clone())).await.ok_or_else(forbidden)?;
     crate::compile::latex::policy::check_entrypoint(&project.entrypoint)?;
 

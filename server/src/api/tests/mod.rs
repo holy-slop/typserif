@@ -1,5 +1,8 @@
 mod access;
 mod connect;
+mod desktop_content;
+mod desktop_teams;
+mod device;
 mod editing;
 mod keys;
 mod projects;

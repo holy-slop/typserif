@@ -5,12 +5,11 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use axum_extra::extract::cookie::SignedCookieJar;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::accounts::signed_in::ActingAccount;
+use crate::accounts::signed_in::{ActingAccount, SignedInUser};
 use crate::{
     desktop::devices::{notify_devices, DeviceEvent},
     sharing::ownership::moves::{item_size, transfer_item},
@@ -67,12 +66,6 @@ const TRANSFER_COLUMNS: &str = "SELECT t.id, t.item_kind, t.item_id, t.from_user
 
 fn internal_error(error: sqlx::Error) -> ApiError {
     crate::http::server_errors::hidden(error)
-}
-
-fn session_user(jar: &SignedCookieJar) -> Result<String, ApiError> {
-    jar.get("session_user_id")
-        .map(|c| c.value().to_string())
-        .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))
 }
 
 fn parse_kind(value: &str) -> Result<ShareKind, ApiError> {
@@ -154,10 +147,9 @@ async fn remove_transfer(state: &AppState, transfer_id: &str) -> Result<(), ApiE
 
 pub async fn request_transfer(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Json(payload): Json<TransferRequest>,
 ) -> Result<Json<TransferView>, ApiError> {
-    let user_id = session_user(&jar)?;
     let kind = parse_kind(&payload.item_kind)?;
 
     if owner_of(&state, kind, &payload.item_id).await? != user_id {
@@ -196,8 +188,7 @@ pub async fn request_transfer(
         .ok_or((StatusCode::INTERNAL_SERVER_ERROR, "Transfer could not be created".to_string()))
 }
 
-pub async fn list_transfers(State(state): State<AppState>, jar: SignedCookieJar) -> Result<Json<TransferList>, ApiError> {
-    let user_id = session_user(&jar)?;
+pub async fn list_transfers(State(state): State<AppState>, SignedInUser(user_id): SignedInUser) -> Result<Json<TransferList>, ApiError> {
     Ok(Json(TransferList {
         incoming: fetch_transfers(&state, "t.to_user_id = $1", &user_id).await?,
         outgoing: fetch_transfers(&state, "t.from_user_id = $1", &user_id).await?,
@@ -207,9 +198,8 @@ pub async fn list_transfers(State(state): State<AppState>, jar: SignedCookieJar)
 pub async fn accept_transfer(
     State(state): State<AppState>,
     Path(transfer_id): Path<String>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
 ) -> Result<StatusCode, ApiError> {
-    let user_id = session_user(&jar)?;
     let transfer = fetch_transfers(&state, "t.id = $1", &transfer_id)
         .await?
         .pop()
@@ -235,9 +225,8 @@ pub async fn accept_transfer(
 pub async fn cancel_transfer(
     State(state): State<AppState>,
     Path(transfer_id): Path<String>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
 ) -> Result<StatusCode, ApiError> {
-    let user_id = session_user(&jar)?;
     let result = sqlx::query(sql("DELETE FROM ownership_transfers WHERE id = $1 AND $2 IN (from_user_id, to_user_id)"))
         .bind(&transfer_id)
         .bind(&user_id)
