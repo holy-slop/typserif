@@ -17,6 +17,8 @@ Use the **Print or export** button in the top right, or the **Download** section
 | Choice | What you get |
 |---|---|
 | .pdf document | Every page, ready to print or send. |
+| PDF/A for archiving | A PDF that archives and journals accept for long-term storage. Typst documents only. |
+| PDF/UA, accessible | A PDF that works well with screen readers. Typst documents only. The export says what is missing, such as a title or a description for an image. |
 | .png image | The first page as a picture. |
 | .svg graphics | Every page as a scalable picture. |
 | .html page | A web page made by Typst's own HTML export. Headings, paragraphs, lists, tables, links and images carry over; page layout such as margins, columns and page numbers does not. |

@@ -31,7 +31,7 @@
 	import MenuExportItems from '../editor/header/MenuExportItems.svelte';
 	import { downloadBlob, exportWithPandoc, printPdf } from '#lib/ts/preview/file-exports';
 	import { applyPageSettings, readPageSettings } from '#lib/ts/editor/page-settings';
-	import { exportProject, type ExportFormat } from '#lib/ts/preview/typst-api';
+	import { exportProject, formatName, type ExportFormat } from '#lib/ts/preview/typst-api';
 	import PageSettingsModal from '../PageSettingsModal.svelte';
 	import PresentationMode from '../PresentationMode.svelte';
 	import PresentMenu from '../presentation/PresentMenu.svelte';
@@ -126,7 +126,7 @@
 		}
 		exportProject(projectId, getAllText(), format, safeName()).catch((e) => {
 			console.error(`Export to ${format} failed:`, e);
-			alert(`Failed to export as ${format.toUpperCase()}`);
+			alert(`Could not export as ${formatName(format)}.\n\n${e.message}`);
 		});
 	}
 

@@ -60,17 +60,25 @@ export type ClickSearch = 'nearest' | 'above' | 'below';
 
 export type ClickTarget = { kind: 'source'; path: string; offset: number; editable: boolean } | ({ kind: 'page' } & PagePoint);
 
-export type ExportFormat = 'pdf' | 'png' | 'svg' | 'html';
+export type ExportFormat = 'pdf' | 'pdf-a' | 'pdf-ua' | 'png' | 'svg' | 'html';
+
+const TYPST_ONLY_FORMATS: ExportFormat[] = ['pdf-a', 'pdf-ua', 'html'];
 
 export const exportFormats: { format: ExportFormat; label: string; icon: string; color: string }[] = [
 	{ format: 'pdf', label: 'PDF document', icon: 'mdi:file-pdf-box', color: 'text-red-500' },
+	{ format: 'pdf-a', label: 'PDF/A for archiving', icon: 'mdi:archive-outline', color: 'text-red-500' },
+	{ format: 'pdf-ua', label: 'PDF/UA, accessible', icon: 'mdi:human', color: 'text-red-500' },
 	{ format: 'html', label: 'HTML page', icon: 'mdi:language-html5', color: 'text-amber-600' },
 	{ format: 'svg', label: 'SVG graphics', icon: 'mdi:svg', color: 'text-orange-500' },
 	{ format: 'png', label: 'PNG image', icon: 'mdi:image', color: 'text-blue-500' }
 ];
 
 export function exportFormatsFor(isLatex: boolean) {
-	return isLatex ? exportFormats.filter((option) => option.format !== 'html') : exportFormats;
+	return isLatex ? exportFormats.filter((option) => !TYPST_ONLY_FORMATS.includes(option.format)) : exportFormats;
+}
+
+export function formatName(format: ExportFormat) {
+	return format.toUpperCase().replace('PDF-', 'PDF/');
 }
 
 export function safeFileName(name: string) {
@@ -83,11 +91,11 @@ async function downloadExport(format: ExportFormat, body: Record<string, unknown
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(body)
 	});
-	if (!res.ok) throw new Error('Export failed');
+	if (!res.ok) throw new Error((await res.text()) || 'Export failed');
 	const url = URL.createObjectURL(await res.blob());
 	const a = document.createElement('a');
 	a.href = url;
-	a.download = `${title}.${format}`;
+	a.download = `${title}.${format.startsWith('pdf') ? 'pdf' : format}`;
 	a.click();
 	URL.revokeObjectURL(url);
 }

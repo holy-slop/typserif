@@ -1,4 +1,4 @@
-import { exportFormatsFor, exportSavedItem } from '#lib/ts/preview/typst-api';
+import { exportFormatsFor, exportSavedItem, formatName } from '#lib/ts/preview/typst-api';
 import type { NewItem } from './create-items';
 import { downloadFile, downloadFolder, downloadProject } from './downloads';
 import { filePage } from './file-pages';
@@ -94,7 +94,7 @@ function exportActions({ category, item }: DriveEntry): MenuAction[] {
         icon,
         color,
         run: () => {
-            exportSavedItem(category, item.id, format, name).catch(() => alert(`Could not export ${name} as ${format.toUpperCase()}. Open it to see any errors.`));
+            exportSavedItem(category, item.id, format, name).catch((error) => alert(`Could not export ${name} as ${formatName(format)}.\n\n${error.message}`));
         }
     }));
 }

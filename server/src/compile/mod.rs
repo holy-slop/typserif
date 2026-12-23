@@ -10,6 +10,7 @@ pub mod lsp;
 pub mod pandoc;
 pub mod page_marks;
 pub mod page_text;
+pub mod pdf_standards;
 pub mod positions;
 pub mod prepared_files;
 pub mod preview;

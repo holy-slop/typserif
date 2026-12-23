@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use crate::compile::compiler::{CompileFailure, DocumentStats, ProjectInput};
 use crate::compile::latex;
 use crate::compile::{light_thumbnails, preview, warm_up};
+use crate::compile::pdf_standards::PdfVariant;
 use crate::compile::render::{self, RenderFailure};
 use crate::compile::speaker_notes::Note;
 use crate::sharing::access;
@@ -305,7 +306,8 @@ pub async fn export_handler(
     Path(format): Path<String>,
     Json(payload): Json<CompileRequest>,
 ) -> Response {
-    if !matches!(format.as_str(), "pdf" | "png" | "svg" | "html") {
+    let pdf_variant = PdfVariant::from_format(&format);
+    if pdf_variant.is_none() && !matches!(format.as_str(), "png" | "svg" | "html") {
         return (StatusCode::NOT_FOUND, "Format not supported").into_response();
     }
 
@@ -315,10 +317,10 @@ pub async fn export_handler(
     };
 
     let input = source.input;
-    let exported = match format.as_str() {
-        "pdf" => render::pdf(input).await.map(|bytes| ("application/pdf", bytes)),
-        "png" => render::png(input).await.map(|bytes| ("image/png", bytes)),
-        "html" => render::html(input).await.map(|html| ("text/html; charset=utf-8", html.into_bytes())),
+    let exported = match (pdf_variant, format.as_str()) {
+        (Some(variant), _) => render::pdf_variant(input, variant).await.map(|bytes| ("application/pdf", bytes)),
+        (None, "png") => render::png(input).await.map(|bytes| ("image/png", bytes)),
+        (None, "html") => render::html(input).await.map(|html| ("text/html; charset=utf-8", html.into_bytes())),
         _ => render::svg(input).await.map(|svg| ("image/svg+xml", svg.into_bytes())),
     };
 

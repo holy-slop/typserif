@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { exportTypst, type ExportFormat } from '#lib/ts/preview/typst-api';
+	import { exportTypst, formatName, type ExportFormat } from '#lib/ts/preview/typst-api';
 	import { isMuted, setMuted } from '#lib/ts/account/notifications';
 	import NotificationsBell from '#lib/components/notifications/NotificationsBell.svelte';
 	import { downloadBlob, exportWithPandoc, printPdf } from '#lib/ts/preview/file-exports';
@@ -109,7 +109,7 @@
 
 		exportTypst(content, format, safeTitle, docId).catch((e) => {
 			console.error(`Export to ${format} failed:`, e);
-			alert(`Failed to export as ${format.toUpperCase()}`);
+			alert(`Could not export as ${formatName(format)}.\n\n${e.message}`);
 		});
 	}
 

@@ -1,3 +1,4 @@
+use crate::compile::pdf_standards::PdfVariant;
 use crate::compile::positions;
 use crate::compile::speaker_notes::Note;
 use crate::compile::world::{MemoryWorld, TodayAnswer, UsedResources};
@@ -11,7 +12,7 @@ use typst::utils::Scalar;
 use typst::model::Document;
 use typst_html::{HtmlDocument, HtmlOptions};
 use typst_layout::PagedDocument;
-use typst_pdf::{pdf, PdfOptions};
+use typst_pdf::pdf;
 use typst_render::{render, PngFormat, RenderOptions};
 use typst_svg::{SvgFormat, SvgOptions};
 
@@ -358,6 +359,7 @@ impl TypstCompiler {
     pub fn export_pdf(
         &self,
         input: ProjectInput,
+        variant: PdfVariant,
     ) -> Result<Vec<u8>, CompileFailure> {
         let world = input.into_world(false);
         match typst::compile::<PagedDocument>(&world) {
@@ -365,7 +367,7 @@ impl TypstCompiler {
                 output: Ok(doc),
                 warnings: _,
             } => {
-                let opts = PdfOptions::default();
+                let opts = variant.options();
                 pdf(&doc, &opts).output.map_err(|errors| {
                     use typst::WorldExt;
                     errors.into_iter().map(|d| {
