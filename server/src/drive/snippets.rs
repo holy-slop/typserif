@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::accounts::signed_in::SignedInUser;
 use crate::db::sql;
-use crate::teams::membership;
+use crate::teams::{membership, TeamRole};
 use crate::AppState;
 
 type ApiError = (StatusCode, String);
@@ -26,18 +26,20 @@ struct SnippetRow {
     shortcut: String,
     body: String,
     language: String,
+    team_name: Option<String>,
+    team_role: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct SnippetView {
-    id: String,
+    pub id: String,
     account_id: String,
     owner_name: Option<String>,
     name: String,
     shortcut: String,
     body: String,
     language: String,
-    can_edit: bool,
+    pub can_edit: bool,
 }
 
 #[derive(Deserialize)]
@@ -89,47 +91,36 @@ async fn can_edit_account(state: &AppState, account_id: &str, user_id: &str) -> 
     account_id == user_id || membership(state, account_id, user_id).await.is_some_and(|role| role.can_change_content())
 }
 
-async fn team_names(state: &AppState, user_id: &str) -> Result<Vec<(String, String)>, ApiError> {
-    sqlx::query_as::<_, (String, String)>(sql(
-        "SELECT teams.id, teams.name FROM teams INNER JOIN team_members ON team_members.team_id = teams.id WHERE team_members.user_id = $1",
-    ))
-    .bind(user_id)
-    .fetch_all(&state.db)
-    .await
-    .map_err(internal_error)
-}
+const VISIBLE_SNIPPETS: &str = "SELECT s.id, s.account_id, s.name, s.shortcut, s.body, s.language, t.name AS team_name, m.role AS team_role \
+     FROM snippets s \
+     LEFT JOIN team_members m ON m.team_id = s.account_id AND m.user_id = $1 \
+     LEFT JOIN teams t ON t.id = m.team_id \
+     WHERE s.account_id = $2 OR s.account_id IN (SELECT team_id FROM team_members WHERE user_id = $3) \
+     ORDER BY CASE WHEN m.team_id IS NULL THEN 0 ELSE 1 END, LOWER(t.name), t.id, LOWER(s.name)";
 
-async fn rows_for(state: &AppState, account_id: &str) -> Result<Vec<SnippetRow>, ApiError> {
-    sqlx::query_as::<_, SnippetRow>(sql(
-        "SELECT id, account_id, name, shortcut, body, language FROM snippets WHERE account_id = $1 ORDER BY LOWER(name)",
-    ))
-    .bind(account_id)
-    .fetch_all(&state.db)
-    .await
-    .map_err(internal_error)
+fn snippet_view(row: SnippetRow, user_id: &str) -> SnippetView {
+    let team_role = row.team_role.as_deref().and_then(TeamRole::parse);
+    SnippetView {
+        can_edit: row.account_id == user_id || team_role.is_some_and(TeamRole::can_change_content),
+        id: row.id,
+        account_id: row.account_id,
+        owner_name: row.team_name,
+        name: row.name,
+        shortcut: row.shortcut,
+        body: row.body,
+        language: row.language,
+    }
 }
 
 pub async fn list_snippets(State(state): State<AppState>, SignedInUser(user_id): SignedInUser) -> Result<Json<Vec<SnippetView>>, ApiError> {
-    let mut accounts = vec![(user_id.clone(), None)];
-    accounts.extend(team_names(&state, &user_id).await?.into_iter().map(|(id, name)| (id, Some(name))));
-
-    let mut snippets = Vec::new();
-    for (account_id, owner_name) in accounts {
-        let can_edit = can_edit_account(&state, &account_id, &user_id).await;
-        for row in rows_for(&state, &account_id).await? {
-            snippets.push(SnippetView {
-                id: row.id,
-                account_id: row.account_id,
-                owner_name: owner_name.clone(),
-                name: row.name,
-                shortcut: row.shortcut,
-                body: row.body,
-                language: row.language,
-                can_edit,
-            });
-        }
-    }
-    Ok(Json(snippets))
+    let rows = sqlx::query_as::<_, SnippetRow>(sql(VISIBLE_SNIPPETS))
+        .bind(&user_id)
+        .bind(&user_id)
+        .bind(&user_id)
+        .fetch_all(&state.db)
+        .await
+        .map_err(internal_error)?;
+    Ok(Json(rows.into_iter().map(|row| snippet_view(row, &user_id)).collect()))
 }
 
 async fn owning_account(state: &AppState, snippet_id: &str) -> Result<String, ApiError> {

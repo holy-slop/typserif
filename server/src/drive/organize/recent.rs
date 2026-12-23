@@ -86,27 +86,23 @@ async fn trim_history(state: &AppState, user_id: &str) {
 }
 
 #[derive(sqlx::FromRow)]
-struct ItemDetails {
+struct RecentRow {
+    item_kind: String,
+    item_id: String,
+    opened_at: String,
     name: String,
     language: Option<String>,
     mime_type: Option<String>,
     owner_id: String,
 }
 
-async fn describe(state: &AppState, kind: ItemKind, item_id: &str) -> Option<ItemDetails> {
-    let statement = match kind {
-        ItemKind::Document => "SELECT title AS name, language, NULL AS mime_type, owner_id FROM documents WHERE id = $1 AND deleted_at IS NULL",
-        ItemKind::Project => "SELECT name, NULL AS language, NULL AS mime_type, owner_id FROM projects WHERE id = $1 AND deleted_at IS NULL",
-        ItemKind::File => "SELECT name, NULL AS language, mime_type, owner_id FROM files WHERE id = $1 AND deleted_at IS NULL",
-        ItemKind::Folder => return None,
-    };
-    sqlx::query_as::<_, ItemDetails>(sql(statement))
-        .bind(item_id)
-        .fetch_optional(&state.db)
-        .await
-        .ok()
-        .flatten()
-}
+const RECENT_ROWS: &str = "SELECT r.item_kind, r.item_id, r.opened_at, COALESCE(d.title, p.name, f.name) AS name, \
+     d.language, f.mime_type, COALESCE(d.owner_id, p.owner_id, f.owner_id) AS owner_id \
+     FROM recent_items r \
+     LEFT JOIN documents d ON r.item_kind = 'document' AND d.id = r.item_id AND d.deleted_at IS NULL \
+     LEFT JOIN projects p ON r.item_kind = 'project' AND p.id = r.item_id AND p.deleted_at IS NULL \
+     LEFT JOIN files f ON r.item_kind = 'file' AND f.id = r.item_id AND f.deleted_at IS NULL \
+     WHERE r.user_id = $1 AND COALESCE(d.id, p.id, f.id) IS NOT NULL ORDER BY r.opened_at DESC";
 
 pub async fn list_recent(
     State(state): State<AppState>,
@@ -114,29 +110,33 @@ pub async fn list_recent(
     Query(query): Query<RecentQuery>,
 ) -> Result<Json<Vec<RecentItem>>, ApiError> {
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
-    let rows = sqlx::query_as::<_, (String, String, String)>(sql(
-        "SELECT item_kind, item_id, opened_at FROM recent_items WHERE user_id = $1 ORDER BY opened_at DESC",
-    ))
-    .bind(&user_id)
-    .fetch_all(&state.db)
-    .await
-    .map_err(internal_error)?;
+    let rows = sqlx::query_as::<_, RecentRow>(sql(RECENT_ROWS))
+        .bind(&user_id)
+        .fetch_all(&state.db)
+        .await
+        .map_err(internal_error)?;
 
     let mut items = Vec::new();
-    for (kind, item_id, opened_at) in rows {
+    for row in rows {
         if items.len() >= limit {
             break;
         }
-        let Ok(kind) = ItemKind::parse(&kind) else { continue };
+        let Ok(kind) = ItemKind::parse(&row.item_kind) else { continue };
         if kind == ItemKind::File && !query.include_files {
             continue;
         }
-        if !can_open(&state, kind, &item_id, &user_id).await {
+        if row.owner_id != user_id && !can_open(&state, kind, &row.item_id, &user_id).await {
             continue;
         }
-        if let Some(ItemDetails { name, language, mime_type, owner_id }) = describe(&state, kind, &item_id).await {
-            items.push(RecentItem { kind: kind.as_str(), id: item_id, name, language, mime_type, owner_id, opened_at });
-        }
+        items.push(RecentItem {
+            kind: kind.as_str(),
+            id: row.item_id,
+            name: row.name,
+            language: row.language,
+            mime_type: row.mime_type,
+            owner_id: row.owner_id,
+            opened_at: row.opened_at,
+        });
     }
     Ok(Json(items))
 }
