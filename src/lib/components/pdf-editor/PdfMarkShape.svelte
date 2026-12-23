@@ -46,7 +46,7 @@
 		<text fill={mark.color} font-size={mark.size} style="font-family: {TEXT_FONT}; white-space: pre;">
 			{#each textLines(mark.text) as line, index}<tspan x={mark.box.x} y={mark.box.y + mark.size * (BASELINE + index * LINE_HEIGHT)}>{line}</tspan>{/each}
 		</text>
-	{:else}
+	{:else if mark.kind === 'note'}
 		<title>{mark.text}</title>
 		<rect x={mark.position.x} y={mark.position.y} width={NOTE_SIZE} height={NOTE_SIZE} fill={mark.color} />
 		{#each [0.3, 0.5, 0.7] as share}
