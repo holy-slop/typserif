@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
+    import { onDestroy, onMount } from 'svelte';
     import { goto } from '$app/navigation';
     import { page } from '$app/state';
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
@@ -8,6 +8,8 @@
     import { fetchVersions, renameVersion, restoreVersion, versionDay, versionKindLabels, versionTime, type DocumentVersion } from '#lib/ts/review/versions';
     import VersionTimeline from '#lib/components/history/VersionTimeline.svelte';
     import VersionDiffView from '#lib/components/history/VersionDiffView.svelte';
+    import VersionPagesView from '#lib/components/history/VersionPagesView.svelte';
+    import { clearLoadedPages, CURRENT_VERSION, versionPages, type ComparisonView } from '#lib/ts/review/version-pages';
     import PersonAvatar from '#lib/components/people/PersonAvatar.svelte';
     import ConfirmModal from '#lib/components/ConfirmModal.svelte';
     import PromptModal from '#lib/components/PromptModal.svelte';
@@ -22,6 +24,7 @@
     let selected = $state<DocumentVersion | null>(null);
     let compareTarget = $state<CompareTarget>('previous');
     let showUnchanged = $state(false);
+    let comparisonView = $state<ComparisonView>('text');
     let loading = $state(true);
     let errorMessage = $state('');
     let confirmRestore = $state(false);
@@ -41,6 +44,15 @@
     });
 
     let changeSummary = $derived(summarize(diff));
+
+    let pageSides = $derived(compareTarget === 'current'
+        ? { before: selected?.id ?? null, after: CURRENT_VERSION, beforeLabel: 'This version', afterLabel: 'Current document' }
+        : { before: previousVersion?.id ?? null, after: selected?.id ?? null, beforeLabel: 'Version before', afterLabel: 'This version' }
+    );
+
+    function pagesOf(versionId: string | null) {
+        return () => versionPages('docs', docId, versionId);
+    }
 
     async function loadDocument() {
         const res = await fetch(`/api/docs/${docId}`);
@@ -93,6 +105,7 @@
     }
 
     onMount(load);
+    onDestroy(clearLoadedPages);
 </script>
 
 <svelte:head>
@@ -154,17 +167,29 @@
                     <div class="ml-auto flex items-center gap-3">
                         <span class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">+{changeSummary.added}</span>
                         <span class="text-xs font-semibold text-rose-600 dark:text-rose-400">-{changeSummary.removed}</span>
+                        <select bind:value={comparisonView} aria-label="Show changes as" class="rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]">
+                            <option value="text">Text</option>
+                            <option value="pages">Pages</option>
+                        </select>
                         <select bind:value={compareTarget} aria-label="Compare with" class="rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]">
                             <option value="previous">Changes in this version</option>
                             <option value="current">Compare with current document</option>
                         </select>
-                        <label class="flex items-center gap-1.5 text-xs text-[var(--color-ink-muted)]">
-                            <input type="checkbox" bind:checked={showUnchanged} class="rounded border-[var(--color-line)]" />
-                            Show all lines
-                        </label>
+                        {#if comparisonView === 'text'}
+                            <label class="flex items-center gap-1.5 text-xs text-[var(--color-ink-muted)]">
+                                <input type="checkbox" bind:checked={showUnchanged} class="rounded border-[var(--color-line)]" />
+                                Show all lines
+                            </label>
+                        {/if}
                     </div>
                 </div>
-                <VersionDiffView lines={diff} {showUnchanged} />
+                {#if comparisonView === 'pages'}
+                    {#key `${selected.id}:${compareTarget}`}
+                        <VersionPagesView loadBefore={pagesOf(pageSides.before)} loadAfter={pagesOf(pageSides.after)} beforeLabel={pageSides.beforeLabel} afterLabel={pageSides.afterLabel} />
+                    {/key}
+                {:else}
+                    <VersionDiffView lines={diff} {showUnchanged} />
+                {/if}
             {/if}
         </main>
 

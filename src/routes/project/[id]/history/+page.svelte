@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
+    import { onDestroy, onMount } from 'svelte';
     import { goto } from '$app/navigation';
     import { page } from '$app/state';
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
@@ -10,6 +10,8 @@
     import { compareSnapshots, isTextChange } from '#lib/ts/review/project-diff';
     import VersionTimeline from '#lib/components/history/VersionTimeline.svelte';
     import VersionDiffView from '#lib/components/history/VersionDiffView.svelte';
+    import VersionPagesView from '#lib/components/history/VersionPagesView.svelte';
+    import { clearLoadedPages, CURRENT_VERSION, versionPages, type ComparisonView } from '#lib/ts/review/version-pages';
     import FileChangeList from '#lib/components/history/FileChangeList.svelte';
     import BinaryChangeNotice from '#lib/components/history/BinaryChangeNotice.svelte';
     import PersonAvatar from '#lib/components/people/PersonAvatar.svelte';
@@ -28,6 +30,7 @@
     let otherFiles = $state<SnapshotFile[]>([]);
     let selectedPath = $state<string | null>(null);
     let showUnchanged = $state(false);
+    let comparisonView = $state<ComparisonView>('text');
     let loading = $state(true);
     let filesLoading = $state(false);
     let errorMessage = $state('');
@@ -49,6 +52,15 @@
     let selectedChange = $derived(changes.find((change) => change.path === selectedPath) ?? changes.find((change) => change.status !== 'unchanged') ?? null);
     let diff = $derived(selectedChange && isTextChange(selectedChange) ? diffLines(selectedChange.before?.text ?? '', selectedChange.after?.text ?? '') : []);
     let changeSummary = $derived(summarize(diff));
+
+    let pageSides = $derived(compareTarget === 'current'
+        ? { before: selected?.id ?? null, after: CURRENT_VERSION, beforeLabel: 'This version', afterLabel: 'Current project' }
+        : { before: previousVersion?.id ?? null, after: selected?.id ?? null, beforeLabel: 'Version before', afterLabel: 'This version' }
+    );
+
+    function pagesOf(versionId: string | null) {
+        return () => versionPages('projects', projectId, versionId);
+    }
 
     async function filesOf(version: ProjectVersion) {
         const cached = versionFiles.get(version.id);
@@ -134,6 +146,7 @@
     }
 
     onMount(load);
+    onDestroy(clearLoadedPages);
 </script>
 
 <svelte:head>
@@ -198,18 +211,28 @@
                         </p>
                     </div>
                     <div class="ml-auto flex items-center gap-3">
+                        <select bind:value={comparisonView} aria-label="Show changes as" class="rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]">
+                            <option value="text">Text</option>
+                            <option value="pages">Pages</option>
+                        </select>
                         <select bind:value={compareTarget} aria-label="Compare with" class="rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]">
                             <option value="previous">Changes in this version</option>
                             <option value="current">Compare with current project</option>
                         </select>
-                        <label class="flex items-center gap-1.5 text-xs text-[var(--color-ink-muted)]">
-                            <input type="checkbox" bind:checked={showUnchanged} class="rounded border-[var(--color-line)]" />
-                            Show all lines
-                        </label>
+                        {#if comparisonView === 'text'}
+                            <label class="flex items-center gap-1.5 text-xs text-[var(--color-ink-muted)]">
+                                <input type="checkbox" bind:checked={showUnchanged} class="rounded border-[var(--color-line)]" />
+                                Show all lines
+                            </label>
+                        {/if}
                     </div>
                 </div>
 
-                {#if filesLoading}
+                {#if comparisonView === 'pages'}
+                    {#key `${selected.id}:${compareTarget}`}
+                        <VersionPagesView loadBefore={pagesOf(pageSides.before)} loadAfter={pagesOf(pageSides.after)} beforeLabel={pageSides.beforeLabel} afterLabel={pageSides.afterLabel} />
+                    {/key}
+                {:else if filesLoading}
                     <p class="flex items-center gap-2 text-sm text-[var(--color-ink-muted)]"><Icon icon="mdi:loading" class="animate-spin" /> Loading files...</p>
                 {:else if !selectedChange}
                     <p class="text-sm text-[var(--color-ink-muted)]">This version has no files.</p>

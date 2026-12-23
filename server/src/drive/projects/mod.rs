@@ -168,7 +168,16 @@ pub async fn assemble_project(
         text_paths.push(path.clone());
         files.insert(path, content.into_bytes());
     }
+    complete_input(state, project, files, text_paths, reader).await
+}
 
+pub async fn complete_input(
+    state: &AppState,
+    project: &Project,
+    mut files: HashMap<String, Vec<u8>>,
+    text_paths: Vec<String>,
+    reader: ProjectReader<'_>,
+) -> ProjectInput {
     let project_paths: HashSet<String> = files.keys().cloned().collect();
     let source_texts: Vec<&str> = match reader {
         ProjectReader::Owner => text_paths

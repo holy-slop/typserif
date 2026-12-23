@@ -1,6 +1,7 @@
 mod author;
 mod history;
 mod merge;
+pub mod pages;
 mod restore;
 pub mod retention;
 

@@ -66,6 +66,8 @@ Only people who can edit see the version history. Viewers and public links never
 
 Open **History** from the toolbar. Versions are grouped by day and show who saved them and who edited in between. Select a version to see what changed, or compare it with the document as it is now.
 
+Choose **Pages** instead of **Text** to see both versions as finished pages next to each other. Only pages that changed are shown, and **Overlay** puts them on top of each other to show small differences.
+
 **Restoring**
 
 Owners and editors can give a version a name and restore it. Restoring first saves the current text as a new version, so you can always change your mind.

@@ -1,4 +1,5 @@
 mod history;
+pub mod pages;
 mod restore;
 mod retention;
 pub mod settings;
