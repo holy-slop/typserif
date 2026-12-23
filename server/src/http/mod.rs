@@ -1,3 +1,4 @@
+pub mod compression;
 pub mod origin_guard;
 pub mod request_context;
 pub mod request_trace;

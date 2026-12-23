@@ -1,5 +1,6 @@
 import type { Caret, ClickSearch, ClickTarget, Diagnostic, DocumentStats, MarkPosition, MarkRequest, PagePoint, PreviewPages, SelectionBox, SpeakerNote } from '../typst-api';
 import { loadCachedPreview, saveCachedPreview } from '../cache';
+import { canReadCompressed, MessageReader } from './message-reader';
 import { UpdateHold } from './update-hold';
 
 export type LiveTarget = { kind: 'document' | 'project'; id: string };
@@ -43,7 +44,8 @@ const DRAFTS_DELAY_MS = 150;
 
 function socketUrl(target: LiveTarget) {
 	const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-	return `${protocol}//${window.location.host}/yjs/preview/${target.kind}/${encodeURIComponent(target.id)}`;
+	const options = canReadCompressed ? '?compressed=1' : '';
+	return `${protocol}//${window.location.host}/yjs/preview/${target.kind}/${encodeURIComponent(target.id)}${options}`;
 }
 
 export class LivePreview {
@@ -166,6 +168,10 @@ export class LivePreview {
 
 	private connect() {
 		const socket = new WebSocket(socketUrl(this.target));
+		const reader = new MessageReader((text) => {
+			if (this.socket === socket) this.receive(text);
+		});
+		socket.binaryType = 'arraybuffer';
 		this.socket = socket;
 		socket.onopen = () => {
 			this.connected = true;
@@ -176,7 +182,7 @@ export class LivePreview {
 			if (this.cursor) this.send({ type: 'cursor', ...this.cursor, edited: false });
 			if (this.marks !== '[]') this.send({ type: 'marks', marks: JSON.parse(this.marks) });
 		};
-		socket.onmessage = (event) => this.receive(String(event.data));
+		socket.onmessage = (event) => void reader.add(event.data);
 		socket.onclose = () => {
 			if (this.socket !== socket) return;
 			this.socket = null;

@@ -21,7 +21,7 @@ mod teams;
 use axum::{routing::get, Router};
 use tower_http::trace::TraceLayer;
 
-use crate::http::{request_context, request_trace::request_span, security_headers, static_files};
+use crate::http::{compression, request_context, request_trace::request_span, security_headers, static_files};
 use crate::{metrics, AppState};
 
 fn api_routes() -> Router<AppState> {
@@ -53,7 +53,8 @@ pub fn build_router(state: AppState) -> Router {
             api_routes()
                 .nest("/desktop", desktop::routes())
                 .layer(axum::middleware::from_fn(metrics::middleware::time_requests))
-                .layer(TraceLayer::new_for_http().make_span_with(request_span)),
+                .layer(TraceLayer::new_for_http().make_span_with(request_span))
+                .layer(compression::text_responses()),
         )
         .nest(
             "/v1",
