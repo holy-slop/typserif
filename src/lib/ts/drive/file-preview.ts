@@ -1,4 +1,7 @@
-export type PreviewKind = 'image' | 'pdf' | 'none';
+import { isDataName } from '../data-table/data-file';
+import { isArchiveName, isWordName } from '../file-view/file-content';
+
+export type PreviewKind = 'image' | 'pdf' | 'table' | 'document' | 'none';
 
 export const MIN_ZOOM = 0.25;
 export const MAX_ZOOM = 4;
@@ -9,6 +12,8 @@ export function previewKindFor(mimeType: string | null | undefined, name: string
     const lowerName = (name ?? '').toLowerCase();
     if (mime.startsWith('image/')) return 'image';
     if (mime === 'application/pdf' || lowerName.endsWith('.pdf')) return 'pdf';
+    if (isDataName(lowerName)) return 'table';
+    if (isWordName(lowerName) || isArchiveName(lowerName)) return 'document';
     return 'none';
 }
 

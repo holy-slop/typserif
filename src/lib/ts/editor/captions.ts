@@ -12,7 +12,7 @@ function escapeTypstText(text: string) {
     return text.replace(TYPST_SPECIAL_CHARACTERS, '\\$&').replace(TYPST_LINE_MARKER, '\\$&');
 }
 
-function escapeLatexText(text: string) {
+export function escapeLatexText(text: string) {
     return text.replace(LATEX_SPECIAL_CHARACTERS, (character) => LATEX_REPLACEMENTS[character] ?? `\\${character}`);
 }
 

@@ -37,9 +37,11 @@ pub async fn upload_file_global(
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
 
     let uploaded = store_uploads(&state, &user_id, &query.folder_id, FontUploads::ToLibrary, multipart).await?;
-    let names: Vec<String> = uploaded.files.into_iter().map(|file| file.name).collect();
+    let ids: Vec<&str> = uploaded.files.iter().map(|file| file.id.as_str()).collect();
+    let names: Vec<&str> = uploaded.files.iter().map(|file| file.name.as_str()).collect();
     Ok(Json(serde_json::json!({
         "files": names,
+        "ids": ids,
         "font_families": uploaded.font_families
     })))
 }

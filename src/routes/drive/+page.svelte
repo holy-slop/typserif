@@ -10,7 +10,7 @@
     import DriveFilters from '#lib/components/drive/DriveFilters.svelte';
     import DriveGridView from '#lib/components/drive/DriveGridView.svelte';
     import DriveListView from '#lib/components/drive/DriveListView.svelte';
-    import { driveViewModeStore } from '#lib/ts/store';
+    import { driveViewModeStore, showRecentItemsStore } from '#lib/ts/store';
     import {
         defaultFilters,
         sortItems,
@@ -28,7 +28,7 @@
     import IncomingTransfers from '#lib/components/drive/IncomingTransfers.svelte';
     import DriveEmptyState from '#lib/components/drive/DriveEmptyState.svelte';
     import StarredView from '#lib/components/drive/stars/StarredView.svelte';
-    import { fetchStarred, starredStore } from '#lib/ts/drive/stars';
+    import { fetchStarred, starKey, starredStore } from '#lib/ts/drive/stars';
     import { loadTags, tagPickerStore, tagsByItem } from '#lib/ts/drive/tags';
     import TagPickerModal from '#lib/components/drive/tags/TagPickerModal.svelte';
     import RecentItems from '#lib/components/drive/RecentItems.svelte';
@@ -44,7 +44,10 @@
     import ContentSearchResults from '#lib/components/drive/ContentSearchResults.svelte';
     import LanguagePicker from '#lib/components/drive/LanguagePicker.svelte';
     import { latexEnabledStore, loadLatexPolicy } from '#lib/ts/preview/latex-policy';
-    import { loadZipImportPolicy } from '#lib/ts/drive/zip-import-policy';
+    import { loadZipImportPolicy, zipImportEnabledStore } from '#lib/ts/drive/zip-import-policy';
+    import DriveContextMenu from '#lib/components/drive/DriveContextMenu.svelte';
+    import { driveCreateItems, driveImportItems } from '#lib/ts/drive/create-items';
+    import { itemMenuGroups, workspaceMenuGroups, type DriveMenu, type MenuAction } from '#lib/ts/drive/context-menu';
     import DriveSelectionActions from '#lib/components/drive/DriveSelectionActions.svelte';
     import GitImportModal from '#lib/components/git/GitImportModal.svelte';
     import ZipImportModal from '#lib/components/drive/ZipImportModal.svelte';
@@ -54,6 +57,8 @@
     import { isMovable, itemEndpoint, moveEntries } from '#lib/ts/drive/bulk';
     import { announceDeleted, announceMoved, announceRenamed, canUndoDelete, movedItems } from '#lib/ts/drive/undo';
     import { importWithPandoc, uploadToDrive } from '#lib/ts/drive/uploads';
+    import { createMarkdownFile, textFilePage } from '#lib/ts/drive/text-files';
+    import { filePage, isMediaFile, type DriveFile } from '#lib/ts/drive/file-pages';
     import { deletionNotice, trashRetentionStore } from '#lib/ts/drive/trash';
     import { duplicateItem, type DuplicateKind } from '#lib/ts/drive/duplicates';
 
@@ -73,6 +78,7 @@
     let newDocTitle = $state('');
     let newDocLanguage = $state<DocumentLanguage>('typst');
     let showCreateDrawingModal = $state(false);
+    let showCreateMarkdownModal = $state(false);
     let newProjectLanguage = $state<DocumentLanguage>('typst');
     let dragOverFolderId = $state<string | null>(null);
     let dragOverBreadcrumbIndex = $state<number | null>(null);
@@ -266,6 +272,22 @@
         goto(template ? `/drawing/${drawing.id}?template=${encodeURIComponent(templateParameter(template))}` : `/drawing/${drawing.id}`);
     }
 
+    async function createMarkdown(title: string) {
+        try {
+            const fileId = await createMarkdownFile(title, currentFolderId);
+            showCreateMarkdownModal = false;
+            goto(textFilePage(fileId));
+        } catch (error) {
+            alert((error as Error).message);
+        }
+    }
+
+    function openDriveFile(file: DriveFile) {
+        const url = filePage(file);
+        if (url) goto(url);
+        else if (isMediaFile(file)) previewFileId = file.id;
+    }
+
     function openCreateProjectModal() {
         newProjectLanguage = 'typst';
         showCreateProjectModal = true;
@@ -415,9 +437,7 @@
     let visibleDocuments = $derived(visibleItems(documents, 'document'));
     let visibleFiles = $derived(visibleItems(files, 'file'));
 
-    let previewableFiles = $derived(
-        visibleFiles.filter((file) => !/\.(ttf|otf)$/i.test(file.name))
-    );
+    let previewableFiles = $derived(visibleFiles.filter(isMediaFile));
     let visibleSharedFolders = $derived(visibleItems(sharedFolders, 'folder'));
     let visibleSharedDocs = $derived(visibleItems(sharedDocs, 'document'));
     let visibleSharedProjects = $derived(visibleItems(sharedProjects, 'project'));
@@ -541,6 +561,71 @@
         }
     }
 
+    let canCreate = $derived(!inStarred && !inSharedDrive && !browsingSharedFolder && canChangeWorkspace);
+    let createItems = $derived(
+        driveCreateItems({
+            latexEnabled: $latexEnabledStore,
+            onNewDocument: () => openCreateModal('typst'),
+            onNewLatexDocument: () => openCreateModal('latex'),
+            onNewProject: openCreateProjectModal,
+            onNewDrawing: () => (showCreateDrawingModal = true),
+            onNewMarkdown: () => (showCreateMarkdownModal = true),
+            onNewFromTemplate: () => goto(currentFolderId ? `/drive/new?folder=${encodeURIComponent(currentFolderId)}` : '/drive/new'),
+            onNewFolder: openCreateFolderModal
+        })
+    );
+    let importItems = $derived(
+        driveImportItems({
+            zipEnabled: $zipImportEnabledStore,
+            isImporting,
+            onUploadFiles: () => fileInput?.click(),
+            onImport: () => importFileInput?.click(),
+            onImportDocument: () => (showDocumentImport = true),
+            onImportZip: () => (showZipImport = true),
+            onImportGit: () => (showGitImport = true)
+        })
+    );
+    let contextMenu = $state<DriveMenu | null>(null);
+
+    function viewActions(): MenuAction[] {
+        const actions: MenuAction[] = [{ label: 'Refresh', icon: 'mdi:refresh', run: () => (inSharedDrive ? loadSharedDocs() : loadDocs()) }];
+        if (selectionEnabled && orderedEntries.length > 0) {
+            actions.unshift({ label: 'Select all', icon: 'mdi:select-all', run: () => selection.selectAll(orderedEntries.map(entryKey)) });
+        }
+        return actions;
+    }
+
+    function menuGroupsFor(entry: DriveEntry) {
+        const { category, item } = entry;
+        return itemMenuGroups(entry, {
+            readOnly: inSharedDrive || ownDriveReadOnly,
+            canShare: canShareItem(item),
+            starred: (category === 'document' || category === 'project') && $starredStore.has(starKey(category, item.id)),
+            openFolder: navigateToFolder,
+            openPage: (url) => goto(url),
+            openPreview: openDriveFile,
+            showInfo: openInfo,
+            share: shareItem,
+            rename: openRename,
+            duplicate,
+            remove: openDelete
+        });
+    }
+
+    function openContextMenu(e: MouseEvent) {
+        const pressed = e.target as HTMLElement;
+        if (inStarred || pressed.closest('a, input, select, textarea, .action-menu-container [role="menu"]')) return;
+        const card = pressed.closest<HTMLElement>('[data-drive-item]');
+        const entry = card ? listEntries.find((candidate) => entryKey(candidate) === card.dataset.driveItem) : undefined;
+        if (card && !entry) return;
+
+        e.preventDefault();
+        activeMenu = null;
+        const groups = entry ? menuGroupsFor(entry) : workspaceMenuGroups({ canCreate, createItems, upload: () => fileInput?.click(), viewActions: viewActions() });
+        const folder = entry?.category === 'folder' && !inSharedDrive && !ownDriveReadOnly ? entry.item : null;
+        contextMenu = { x: e.clientX, y: e.clientY, groups, folder };
+    }
+
     type ShareKind = 'document' | 'project' | 'folder';
 
     let showShareModal = $state(false);
@@ -626,36 +711,27 @@
             onShared={enterSharedDrive}
             onStarred={enterStarred}
         />
-        <input type="file" bind:this={fileInput} accept="image/*,font/*,.typ,.tex,.excalidraw,.ttf,.otf,.pdf,application/pdf" multiple onchange={handleFileUpload} class="hidden" />
+        <input type="file" bind:this={fileInput} multiple onchange={handleFileUpload} class="hidden" />
         <input type="file" bind:this={importFileInput} accept=".docx,.tex,.md,.html" onchange={handleImportUpload} class="hidden" />
 
-        <main class="relative flex-1 min-w-0 overflow-y-auto px-6 lg:px-10 py-6 {selection.active ? 'pb-24' : ''} {dragSelect.box ? 'select-none' : ''}" onclick={clearSelectionOnBackground} onpointerdown={startDragSelect} role="presentation">
+        <main class="relative flex-1 min-w-0 overflow-y-auto px-6 lg:px-10 py-6 {selection.active ? 'pb-24' : ''} {dragSelect.box ? 'select-none' : ''}" onclick={clearSelectionOnBackground} oncontextmenu={openContextMenu} onpointerdown={startDragSelect} role="presentation">
             {#if dragSelect.box}
                 <SelectionBox box={dragSelect.box} />
             {/if}
             <DriveHeader
                 title={headerTitle}
                 {folderPath}
-                showActions={!inStarred && !inSharedDrive && !browsingSharedFolder && canChangeWorkspace}
+                showActions={canCreate}
                 showPath={browsingSharedFolder}
                 rootLabel={browsingSharedFolder ? 'Shared with me' : workspaceName}
                 rootIcon={browsingSharedFolder ? 'mdi:account-multiple-outline' : $activeTeamStore ? teamIcon($activeTeamStore.icon) : 'mdi:home-outline'}
-                {isImporting}
+                {createItems}
+                {importItems}
                 {dragOverBreadcrumbIndex}
                 onNavigate={navigateToBreadcrumb}
                 onDropOnCrumb={handleDrop}
                 onDragOverCrumb={(index) => dragOverBreadcrumbIndex = index}
-                onNewDocument={() => openCreateModal('typst')}
-                onNewLatexDocument={() => openCreateModal('latex')}
-                onNewDrawing={() => (showCreateDrawingModal = true)}
-                onNewProject={openCreateProjectModal}
-                onNewFromTemplate={() => goto(currentFolderId ? `/drive/new?folder=${encodeURIComponent(currentFolderId)}` : '/drive/new')}
-                onNewFolder={openCreateFolderModal}
                 onUpload={() => fileInput?.click()}
-                onImport={() => importFileInput?.click()}
-                onImportGit={() => (showGitImport = true)}
-                onImportZip={() => (showZipImport = true)}
-                onImportDocument={() => (showDocumentImport = true)}
                 controls={contentSearchText === null ? driveControls : undefined}
             />
 
@@ -665,7 +741,7 @@
 
             <IncomingTransfers onAccepted={() => (inSharedDrive ? loadSharedDocs() : loadDocs())} />
 
-            {#if currentFolderId === null && !inStarred && !inSharedDrive && !browsingSharedFolder && !search.text && search.tokens.length === 0}
+            {#if $showRecentItemsStore && currentFolderId === null && !inStarred && !inSharedDrive && !browsingSharedFolder && !search.text && search.tokens.length === 0}
                 <RecentItems />
             {/if}
 
@@ -698,7 +774,7 @@
                             setDragOverFolderId={(id) => dragOverFolderId = id}
                             {navigateToFolder}
                             {handleDrop}
-                            openPreview={(file) => previewFileId = file.id}
+                            openPreview={openDriveFile}
                             onRename={openRename}
                             onDelete={(id, name, type) => openDelete(id, type, name)}
                             onShare={shareItem}
@@ -725,7 +801,7 @@
                             {duplicate}
                             {changeFolderColor}
                             replaceFile={replaceFileInList}
-                            openPreview={(file) => previewFileId = file.id}
+                            openPreview={openDriveFile}
                             {selectionFor}
                         />
                     {/if}
@@ -753,7 +829,7 @@
                         setDragOverFolderId={(id) => dragOverFolderId = id}
                         {navigateToFolder}
                         {handleDrop}
-                        openPreview={(file) => previewFileId = file.id}
+                        openPreview={openDriveFile}
                         onRename={openRename}
                         onDelete={(id, name, type) => openDelete(id, type, name)}
                         onShare={shareItem}
@@ -783,7 +859,7 @@
                         {duplicate}
                         {changeFolderColor}
                         replaceFile={replaceFileInList}
-                        openPreview={(file) => previewFileId = file.id}
+                        openPreview={openDriveFile}
                         {selectionFor}
                     />
                 {/if}
@@ -791,6 +867,12 @@
         </main>
     </div>
 </div>
+
+{#if contextMenu}
+    {#key contextMenu}
+        <DriveContextMenu menu={contextMenu} onFolderColor={changeFolderColor} onClose={() => (contextMenu = null)} />
+    {/key}
+{/if}
 
 {#if selectionEnabled}
     <DriveSelectionActions {selection} entries={selectedEntries} rootLabel={workspaceName} {currentFolderId} onchanged={loadDocs} />
@@ -850,6 +932,18 @@
 
 {#if showCreateDrawingModal}
     <NewDrawingModal onCreate={createDrawing} onClose={() => (showCreateDrawingModal = false)} />
+{/if}
+
+{#if showCreateMarkdownModal}
+    <PromptModal
+        title="Create Markdown file"
+        label="File name"
+        icon="mdi:language-markdown-outline"
+        value="Untitled"
+        suffix=".md"
+        onsubmit={createMarkdown}
+        onclose={() => (showCreateMarkdownModal = false)}
+    />
 {/if}
 
 {#if showCreateProjectModal}

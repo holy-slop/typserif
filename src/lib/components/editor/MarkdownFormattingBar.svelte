@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { editorViewStore } from '#lib/ts/store';
+	import { insertDialogStore } from '#lib/ts/editor/insert-dialog';
 	import { insertBlock, openFind, openReplace, wrapSelection } from '#lib/ts/editor/insert';
 	import {
 		currentMarkdownHeading,
@@ -66,7 +67,7 @@
 			<div class="w-px h-4 mx-1 bg-[var(--color-line)]"></div>
 			<ToolbarButton icon="mdi:code-braces-box" title="Code block" onclick={() => run(insertCodeBlock)} />
 			<ToolbarButton icon="mdi:table" title="Table" onclick={() => run(insertMarkdownTable)} />
-			<ToolbarButton icon="mdi:image-outline" title="Image" onclick={() => format('![', '](image.png)', 'description')} />
+			<ToolbarButton icon="mdi:image-outline" title="Image" onclick={() => insertDialogStore.set('image')} />
 			<ToolbarButton icon="mdi:minus" title="Horizontal line" onclick={() => run((view) => insertBlock(view, '\n---\n'))} />
 		</div>
 	{/if}

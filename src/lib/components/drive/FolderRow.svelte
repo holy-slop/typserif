@@ -73,7 +73,7 @@
     </div>
     <div class="min-w-0 w-full pointer-events-none pr-6">
         <p class="font-medium text-[var(--color-ink)] text-sm truncate">{folder.name}</p>
-        <TagChips kind="folder" id={folder.id} compact />
+        <TagChips kind="folder" id={folder.id} />
         {#if folder.effective_role}
             <p class="text-xs text-[var(--color-ink-muted)] truncate capitalize">{folder.effective_role}</p>
         {/if}

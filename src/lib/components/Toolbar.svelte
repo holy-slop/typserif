@@ -33,6 +33,7 @@
 	import LatexFormattingBar from './editor/LatexFormattingBar.svelte';
 	import { uploadDocumentFile } from '#lib/ts/editor/document-uploads';
 	import InsertDialogs from './editor/insert/InsertDialogs.svelte';
+	import { documentDataFiles } from '#lib/ts/data-table/account-stores';
 	import { insertDialogStore, insertOptions } from '#lib/ts/editor/insert-dialog';
 	import { openFind, openReplace } from '#lib/ts/editor/insert';
 	import { formatBeforeSave, formatDocument } from '#lib/ts/editor/format';
@@ -484,7 +485,7 @@
 </header>
 
 {#if docId && !readOnly}
-	<InsertDialogs {docId} imageLibrary={documentImageLibrary(docId)} imageFormat={isLatex ? latexImageFormat : typstImageFormat} />
+	<InsertDialogs {docId} dataFiles={documentDataFiles(docId)} imageLibrary={documentImageLibrary(docId)} imageFormat={isLatex ? latexImageFormat : typstImageFormat} />
 {/if}
 
 {#if isShareModalOpen}

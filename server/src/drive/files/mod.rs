@@ -1,5 +1,8 @@
 pub mod data;
+pub mod details;
+pub mod images;
 pub mod replace;
+pub mod text;
 pub mod uploads;
 
 use axum::{

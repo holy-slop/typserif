@@ -1,5 +1,7 @@
+import { fileDataUrl } from '../drive/item-info';
 import { uploadDocumentFile } from './document-uploads';
 import { latexFigure, typstFigure } from './captions';
+import { markdownImage, withDescription } from './markdown-image';
 
 export interface LibraryImage {
     id: string;
@@ -30,6 +32,7 @@ export interface ImageCodeFormat {
     buildDrawing?: (drawingPath: string, width: string) => string;
     drawingImport?: string;
     withCaption: (code: string, caption: string) => string;
+    isMarkdown?: boolean;
 }
 
 export const DRAWING_IMPORT = '#import "@typserif/utils:0.1.0": drawing';
@@ -52,13 +55,20 @@ export const latexImageFormat: ImageCodeFormat = {
     withCaption: latexFigure
 };
 
+export const markdownImageFormat: ImageCodeFormat = {
+    defaultWidth: '',
+    build: (path) => markdownImage(path),
+    withCaption: (code, description) => withDescription(code, description),
+    isMarkdown: true
+};
+
 interface ProjectFileEntry {
     id: string;
     path: string;
     kind: string;
 }
 
-const DRIVE_SECTION = 'Your drive';
+export const DRIVE_SECTION = 'Your drive';
 const DRAWING_SECTION = 'Drawings';
 const PROJECT_SECTION = 'In this project';
 const IMAGE_PATH = /\.(png|jpe?g|gif|svg|webp|bmp)$/i;
@@ -133,7 +143,7 @@ export function documentImageLibrary(docId: string): ImageLibrary {
     };
 }
 
-function freePath(name: string, taken: Set<string>) {
+export function freePath(name: string, taken: Set<string>) {
     if (!taken.has(name)) return name;
     const dot = name.lastIndexOf('.');
     const stem = dot > 0 ? name.slice(0, dot) : name;
@@ -187,7 +197,7 @@ export function projectImageLibrary(projectId: string, onFilesChanged: () => voi
                 name: image.name,
                 section: DRIVE_SECTION,
                 sizeBytes: image.size_bytes,
-                thumbnail: `/api/files/${image.id}/data`,
+                thumbnail: fileDataUrl(image),
                 choose: () => copyFromDrive(image)
             }));
             return [...projectImages, ...drawings, ...drive];

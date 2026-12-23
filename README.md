@@ -59,9 +59,9 @@ Full documentation, including a user guide, self-hosting, administration and the
 
 ### Organizing and Sharing
 
-- **Drive**: Folders with custom colors, sorting, grid and list views, stars, file previews, duplicating documents and projects, selecting several items to move, star or delete them together, and a trash that keeps deleted items for 30 days.
+- **Drive**: Folders with custom colors, sorting, grid and list views, stars, file previews, duplicating documents and projects, selecting several items to move, star or delete them together, a right-click menu for uploading, creating and item actions, and a trash that keeps deleted items for 30 days.
 - **Search**: A search bar with filters for type, extension, state, role, date and size, and `doc:` to search the text inside documents.
-- **Tags and Recent Items**: Personal colored tags on any item with a `tag:` search filter, and a row of the items you opened last.
+- **Tags and Recent Items**: Personal colored tags on any item with a `tag:` search filter, and a row of the items you opened last, which you can hide in **Settings → Appearance**.
 - **WebDAV and Backups**: Open your drive as a network drive with app passwords, download it all as a ZIP, or back it up every day or week to Nextcloud, WebDAV or S3-compatible storage.
 - **Imports**: Bring in Word and Google Docs files with their pictures, Notion exports and Overleaf projects.
 - **Projects**: Multi-file workspaces for books, theses and templates, with editor tabs you can drag, a file switcher, Find in Files, a document outline, live Markdown previews, image and PDF previews in the file list, drag and drop in the file tree, and import from and download as a ZIP.

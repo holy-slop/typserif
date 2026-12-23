@@ -66,7 +66,7 @@ export type TeamPolicy = {
 
 const STORAGE_KEY = 'typserif-workspace';
 const OLD_STORAGE_KEY = 'typstdrive-workspace';
-const SCOPED_PAGES = ['/drive', '/packages'];
+const SCOPED_PAGES = ['/drive', '/packages', '/trash'];
 
 function savedWorkspace(): TeamSummary | null {
     if (typeof window === 'undefined') return null;
@@ -106,6 +106,12 @@ function workspaceForPage(pathname: string): string | null {
     if (SCOPED_PAGES.some((page) => pathname.startsWith(page))) return get(activeTeamStore)?.id ?? null;
     if (itemWorkspace && (pathname === itemWorkspace.page || pathname.startsWith(`${itemWorkspace.page}/`))) return itemWorkspace.teamId;
     return null;
+}
+
+export function withWorkspace(url: string): string {
+    const teamId = typeof window === 'undefined' ? null : workspaceForPage(window.location.pathname);
+    if (!teamId) return url;
+    return `${url}${url.includes('?') ? '&' : '?'}workspace=${encodeURIComponent(teamId)}`;
 }
 
 let headerInstalled = false;

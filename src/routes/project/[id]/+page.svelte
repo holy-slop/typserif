@@ -13,8 +13,12 @@
 	import { focusModeStore } from '#lib/ts/editor/writing-goals';
 	import FileTree from '#lib/components/project/FileTree.svelte';
 	import AssetPreview from '#lib/components/project/AssetPreview.svelte';
+	import ProjectPdf from '#lib/components/project/ProjectPdf.svelte';
+	import { isPdfName } from '#lib/ts/drive/pdf-files';
 	import MarkdownPreview from '#lib/components/project/MarkdownPreview.svelte';
 	import { commentMarkerFor, editorFileKind, isMarkdownPath } from '#lib/ts/editor/file-kind';
+	import { projectDataFiles } from '#lib/ts/data-table/account-stores';
+	import { hasLinkedCopies, refreshLinkedCopies } from '#lib/ts/data-table/linked-copies';
 	import { resolveRelativePath } from '#lib/ts/editor/markdown-preview';
 	import { projectFileUrl } from '#lib/ts/drive/file-preview';
 	import ProjectToolbar from '#lib/components/project/ProjectToolbar.svelte';
@@ -227,6 +231,14 @@
 		openFile(file.id, file.path).text.observe(updateDrafts);
 	}
 
+	const dataFiles = projectDataFiles(projectId, () => {});
+
+	async function refreshDataTables() {
+		if (!canEdit || !hasLinkedCopies(files.map((file) => file.path))) return;
+		const updated = await refreshLinkedCopies(dataFiles).catch(() => []);
+		if (updated.length > 0) recompileAfterFileChange();
+	}
+
 	async function loadFiles(): Promise<boolean> {
 		const res = await fetch(`/api/projects/${projectId}/files`);
 		if (!res.ok) return false;
@@ -370,6 +382,7 @@
 		if (res.ok) {
 			await loadFiles();
 			recompileAfterFileChange();
+			void refreshDataTables();
 		} else {
 			alert(`Upload failed: ${(await res.text()) || res.statusText}`);
 		}
@@ -568,6 +581,7 @@
 			.then(() => {
 				ready = true;
 				openLinkedComment();
+				void refreshDataTables();
 			})
 			.catch((e) => console.error('Failed to load project', e));
 
@@ -659,7 +673,13 @@
 					<EditorTabs tabs={tabFiles} activeId={previewFile ? '' : activeFileId} onSelect={selectFile} onClose={closeTab} onReorder={reorderTab} />
 				{/if}
 				{#if previewFile}
-					<AssetPreview {projectId} file={previewFile} onClose={() => (previewFileId = '')} />
+					{#if isPdfName(previewFile.path)}
+						{#key previewFile.id}
+							<ProjectPdf {projectId} file={previewFile} {canEdit} onSaved={recompileAfterFileChange} onClose={() => (previewFileId = '')} />
+						{/key}
+					{:else}
+						<AssetPreview {projectId} file={previewFile} onClose={() => (previewFileId = '')} />
+					{/if}
 				{:else if ready && activeEntry}
 					{#key activeFileId}
 						<Editor ytext={activeEntry.text} undoManager={activeEntry.undoManager} awarenessProvider={activeEntry.provider} filePath={activePath} lsp={lspSession} lspPath={activePath} extensions={[...editorExtensions, rememberPosition(positionKey(activeFileId))]} slash={{ insertDialogs: canEdit, embedDocuments: false, canComment: !readOnly }} />

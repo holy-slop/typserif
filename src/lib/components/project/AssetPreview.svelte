@@ -29,7 +29,7 @@
 
 <div class="h-full flex flex-col bg-[var(--color-surface-muted)]">
 	<div class="flex items-center gap-2 px-3 py-1.5 border-b border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-muted)]">
-		<Icon icon={kind === 'pdf' ? 'mdi:file-pdf-box' : kind === 'image' ? 'mdi:image-outline' : 'mdi:file-outline'} class="text-base flex-shrink-0" />
+		<Icon icon={kind === 'pdf' ? 'mdi:file-pdf-box' : kind === 'image' ? 'mdi:image-outline' : kind === 'table' ? 'mdi:table' : 'mdi:file-outline'} class="text-base flex-shrink-0" />
 		<span class="flex-1 min-w-0 truncate text-sm text-[var(--color-ink)]" title={file.path}>{file.path}</span>
 		{#if kind === 'image'}
 			{@render headerButton('mdi:magnify-minus-outline', 'Zoom out', () => (zoom = stepZoom(zoom, -ZOOM_STEP)), zoom <= MIN_ZOOM)}
@@ -44,7 +44,7 @@
 		</a>
 		{@render headerButton('mdi:close', 'Close preview', onClose)}
 	</div>
-	<div class="flex-1 min-h-0 flex items-center justify-center p-4 text-[var(--color-ink-muted)]">
+	<div class="flex-1 min-h-0 flex items-center justify-center {kind === 'table' || kind === 'document' ? '' : 'p-4'} text-[var(--color-ink-muted)]">
 		{#key url}
 			<FileViewer {url} {name} {kind} {zoom} pdfClass="rounded" />
 		{/key}

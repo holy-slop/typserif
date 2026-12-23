@@ -6,6 +6,8 @@
     import { emojiCategories } from '#lib/ts/editor/emoji';
     import { latexImageFormat, type ImageCodeFormat, type ImageLibrary } from '#lib/ts/editor/image-library';
     import { buildTableCode, emptyGrid, findTableAt, type FoundTable, type TableGrid } from '#lib/ts/editor/table-grid';
+    import type { DataFileStore } from '#lib/ts/data-table/linked-copies';
+    import DataTableModal from '#lib/components/data-table/DataTableModal.svelte';
     import TableEditorModal from './TableEditorModal.svelte';
     import PromptModal from '#lib/components/PromptModal.svelte';
     import { imageFileName } from '#lib/ts/drawing/image-copies';
@@ -15,10 +17,11 @@
     import InsertDocumentModal from './InsertDocumentModal.svelte';
     import CharacterPickerModal from './CharacterPickerModal.svelte';
 
-    let { docId = undefined, imageLibrary, imageFormat, activePath = '' }: {
+    let { docId = undefined, imageLibrary, imageFormat, dataFiles = undefined, activePath = '' }: {
         docId?: string;
         imageLibrary: ImageLibrary;
         imageFormat: ImageCodeFormat;
+        dataFiles?: DataFileStore;
         activePath?: string;
     } = $props();
 
@@ -105,6 +108,8 @@
     <InsertTableModal onInsert={insertAsBlock} onClose={close} />
 {:else if $insertDialogStore === 'table-editor' && tableGrid}
     <TableEditorModal grid={tableGrid} editing={foundTable !== null} onSave={saveTable} onClose={close} />
+{:else if $insertDialogStore === 'data-table' && dataFiles}
+    <DataTableModal store={dataFiles} syntax={tableSyntax} {activePath} onInsert={insertAsBlock} onClose={close} />
 {:else if $insertDialogStore === 'new-drawing'}
     <PromptModal
         title="New drawing"

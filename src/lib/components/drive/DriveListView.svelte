@@ -149,7 +149,7 @@
                     <Icon icon={typeIcons[type].icon} class="text-xl flex-shrink-0 {typeIcons[type].color}" />
                 {/if}
                 <span class="truncate text-[var(--color-ink)] font-medium" title={itemName(entry.item)}>{itemName(entry.item)}</span>
-                <TagChips kind={entry.category} id={entry.item.id} compact />
+                <TagChips kind={entry.category} id={entry.item.id} limit={3} />
                 {#if entry.category === 'document' || entry.category === 'project'}
                     <StarButton kind={entry.category} id={entry.item.id} name={itemName(entry.item)} sizeClass="text-sm" />
                 {/if}

@@ -26,6 +26,8 @@
 	import SuggestionHighlights from '#lib/components/suggestions/SuggestionHighlights.svelte';
 	import CommentsPanel from '#lib/components/comments/CommentsPanel.svelte';
 	import { editorErrors, documentStatsStore, speakerNotesStore, commentsSidebarOpen, editorViewStore, outlineVisibleStore } from '#lib/ts/store';
+	import { documentDataFiles } from '#lib/ts/data-table/account-stores';
+	import { hasLinkedCopies, refreshLinkedCopies } from '#lib/ts/data-table/linked-copies';
 	import { bibliographyChangedStore } from '#lib/ts/integrations/citations';
 	import { layoutModeStore, previewVisibleStore, previewWindowStore, splitRatioStore } from '#lib/ts/preview/mode';
 	import PreviewWindowHost from '#lib/components/editor/PreviewWindowHost.svelte';
@@ -60,6 +62,7 @@
 	let errors = $derived(live?.errors ?? []);
 	let draftsActive = $state(false);
 	let initialized = $state(false);
+	let textLoaded = $state(false);
 	let documentTitle = $state('Untitled Document');
 	let role = $state<DocumentRole>('viewer');
 	let roleLoaded = $state(false);
@@ -209,6 +212,16 @@
 		untrack(updateDrafts);
 	});
 
+	async function refreshDataTables() {
+		if (!text || !hasLinkedCopies(text.toString().match(/[^"\n]+\.csv/gi) ?? [])) return;
+		const updated = await refreshLinkedCopies(documentDataFiles(page.params.id ?? '')).catch(() => []);
+		if (updated.length > 0) live?.refresh();
+	}
+
+	$effect(() => {
+		if (textLoaded && canEdit) untrack(() => void refreshDataTables());
+	});
+
 	beforeNavigate(confirmLeavingWithUnsavedEdits);
 
 	onMount(() => {
@@ -248,6 +261,9 @@
 
 		initYjs(docId);
 		initialized = true;
+		provider?.on('sync', (synced: boolean) => {
+			if (synced) textLoaded = true;
+		});
 		const stopFollowController = createFollowController({ sources: presenceSources });
 
 		text?.observe(updateDrafts);

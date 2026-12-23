@@ -17,7 +17,8 @@
 	import { currentKeybind } from '#lib/ts/editor/keybinds/keybinds-store';
 	import { editShortcuts, matchesKeybind, shortcutText } from '#lib/ts/editor/keybinds/key-format';
 	import { buildPageActions, registerPageActions } from '#lib/ts/editor/slash/page-actions';
-	import { latexImageFormat, projectImageLibrary, typstImageFormat } from '#lib/ts/editor/image-library';
+	import { latexImageFormat, markdownImageFormat, projectImageLibrary, typstImageFormat } from '#lib/ts/editor/image-library';
+	import { projectDataFiles } from '#lib/ts/data-table/account-stores';
 	import InsertDialogs from '../editor/insert/InsertDialogs.svelte';
 	import { untrack } from 'svelte';
 	import EditingModeSwitch from '../editor/EditingModeSwitch.svelte';
@@ -47,7 +48,7 @@
 	import MarkdownFormattingBar from '../editor/MarkdownFormattingBar.svelte';
 	import PlainFileBar from '../editor/PlainFileBar.svelte';
 	import ProjectFormattingBar from './ProjectFormattingBar.svelte';
-	import { editorFileKind } from '#lib/ts/editor/file-kind';
+	import { editorFileKind, isMarkdownPath } from '#lib/ts/editor/file-kind';
 
 	let {
 		projectName = 'Project',
@@ -80,6 +81,7 @@
 	let isOwner = $derived(role === 'owner');
 	let directEditing = $derived(canEdit && !$suggestingModeStore);
 	const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+	let dataFiles = $derived(projectDataFiles(projectId, onFilesChanged));
 	let imageLibrary = $derived(projectImageLibrary(projectId, onFilesChanged));
 	let isLatexFile = $derived(activePath.toLowerCase().endsWith('.tex'));
 	let isTypstFile = $derived(activePath.toLowerCase().endsWith('.typ'));
@@ -440,7 +442,7 @@
 {/if}
 
 {#if canEdit}
-	<InsertDialogs {imageLibrary} imageFormat={isLatexFile ? latexImageFormat : typstImageFormat} {activePath} />
+	<InsertDialogs {imageLibrary} {dataFiles} imageFormat={isMarkdownPath(activePath) ? markdownImageFormat : isLatexFile ? latexImageFormat : typstImageFormat} {activePath} />
 {/if}
 
 {#if showCitations}

@@ -64,7 +64,7 @@
     </div>
     <div class="min-w-0 w-full pointer-events-none pr-14">
         <p class="font-medium text-[var(--color-ink)] text-sm truncate">{project.name}</p>
-        <TagChips kind="project" id={project.id} compact />
+        <TagChips kind="project" id={project.id} />
         <p class="text-xs text-[var(--color-ink-muted)] truncate">{readOnly && project.effective_role ? project.effective_role : 'Project'}</p>
     </div>
 

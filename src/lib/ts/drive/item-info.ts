@@ -1,3 +1,4 @@
+import { withWorkspace } from '../account/workspace';
 import { versionedUrl } from './file-preview';
 
 export type ItemKind = 'document' | 'project' | 'folder' | 'file';
@@ -47,7 +48,7 @@ export async function replaceFileData(fileId: string, file: File) {
 }
 
 export function fileDataUrl(file: { id: string; updated_at?: string | null }) {
-    return versionedUrl(`/api/files/${file.id}/data`, file.updated_at);
+    return withWorkspace(versionedUrl(`/api/files/${file.id}/data`, file.updated_at));
 }
 
 export function formatTimestamp(value: string) {

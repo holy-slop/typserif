@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
+    import { onMount, untrack } from 'svelte';
     import { goto } from '$app/navigation';
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
     import { userStore } from '#lib/ts/account/auth';
@@ -7,6 +7,7 @@
     import { activeTeamStore } from '#lib/ts/account/workspace';
     import Navbar from '#lib/components/drive/Navbar.svelte';
     import DriveSidebar from '#lib/components/drive/DriveSidebar.svelte';
+    import TrashSpacePicker from '#lib/components/drive/teams/TrashSpacePicker.svelte';
     import ConfirmModal from '#lib/components/ConfirmModal.svelte';
     import {
         daysLeft,
@@ -35,17 +36,21 @@
     let problem = $state('');
     let deleting = $state<TrashEntry | null>(null);
     let confirmingEmpty = $state(false);
+    let lastRequest = 0;
 
+    let workspaceId = $derived($activeTeamStore?.id ?? null);
     let workspaceName = $derived($activeTeamStore?.name ?? 'Home');
     let canChange = $derived($activeTeamStore?.role !== 'viewer');
     let items = $derived(listing?.items ?? []);
 
     async function load() {
+        const request = ++lastRequest;
         loadError = '';
         try {
-            listing = await fetchTrash();
+            const loaded = await fetchTrash();
+            if (request === lastRequest) listing = loaded;
         } catch (err) {
-            loadError = (err as Error).message;
+            if (request === lastRequest) loadError = (err as Error).message;
         }
     }
 
@@ -86,9 +91,19 @@
     onMount(() => {
         if (!$userStore) {
             goto('/login');
-            return;
         }
-        load();
+    });
+
+    $effect(() => {
+        void workspaceId;
+        if (!$userStore) return;
+        untrack(() => {
+            listing = null;
+            problem = '';
+            deleting = null;
+            confirmingEmpty = false;
+            load();
+        });
     });
 </script>
 
@@ -127,6 +142,8 @@
                     </button>
                 {/if}
             </header>
+
+            <TrashSpacePicker disabled={busyId !== null} />
 
             {#if problem}
                 <p class="mb-4 text-sm text-[var(--color-danger)]">{problem}</p>
@@ -200,7 +217,7 @@
 {#if confirmingEmpty}
     <ConfirmModal
         title="Empty trash"
-        message={`Delete all ${items.length} ${items.length === 1 ? 'item' : 'items'} in the trash for good? This cannot be undone.`}
+        message={`Delete all ${items.length} ${items.length === 1 ? 'item' : 'items'} in the trash of ${workspaceName} for good? This cannot be undone.`}
         confirmLabel="Empty trash"
         onconfirm={confirmEmpty}
         onclose={() => (confirmingEmpty = false)}

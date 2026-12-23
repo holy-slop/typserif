@@ -1,9 +1,8 @@
 <script lang="ts">
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
     import type { Snippet } from 'svelte';
-    import { latexEnabledStore } from '#lib/ts/preview/latex-policy';
-    import { zipImportEnabledStore } from '#lib/ts/drive/zip-import-policy';
-    import NewItemMenu, { type NewItem } from './NewItemMenu.svelte';
+    import type { NewItem } from '#lib/ts/drive/create-items';
+    import NewItemMenu from './NewItemMenu.svelte';
 
     type FolderCrumb = { id: string; name: string };
 
@@ -14,22 +13,13 @@
         showPath = false,
         rootLabel = 'Home',
         rootIcon = 'mdi:home-outline',
-        isImporting,
+        createItems,
+        importItems,
         dragOverBreadcrumbIndex,
         onNavigate,
         onDropOnCrumb,
         onDragOverCrumb,
-        onNewDocument,
-        onNewLatexDocument,
-        onNewDrawing,
-        onNewProject,
-        onNewFromTemplate,
-        onNewFolder,
         onUpload,
-        onImport,
-        onImportGit,
-        onImportZip,
-        onImportDocument,
         controls = undefined
     }: {
         title: string;
@@ -38,42 +28,17 @@
         showPath?: boolean;
         rootLabel?: string;
         rootIcon?: string;
-        isImporting: boolean;
+        createItems: NewItem[];
+        importItems: NewItem[];
         dragOverBreadcrumbIndex: number | null;
         onNavigate: (index: number) => void;
         onDropOnCrumb: (e: DragEvent, folderId: string | null) => void;
         onDragOverCrumb: (index: number | null) => void;
-        onNewDocument: () => void;
-        onNewLatexDocument: () => void;
-        onNewDrawing: () => void;
-        onNewProject: () => void;
-        onNewFromTemplate: () => void;
-        onNewFolder: () => void;
         onUpload: () => void;
-        onImport: () => void;
-        onImportGit: () => void;
-        onImportZip: () => void;
-        onImportDocument: () => void;
         controls?: Snippet;
     } = $props();
 
     let showNewMenu = $state(false);
-
-    let createItems = $derived<NewItem[]>([
-        { label: 'Document', description: 'A Typst or LaTeX document', icon: 'mdi:file-document-outline', color: 'text-[var(--color-accent)]', action: () => onNewDocument() },
-        ...($latexEnabledStore ? [{ label: 'LaTeX document', description: 'LaTeX compiled with Tectonic', icon: 'mdi:sigma', color: 'text-teal-500', action: () => onNewLatexDocument() }] : []),
-        { label: 'Project', description: 'Multi-file workspace', icon: 'mdi:folder-star', color: 'text-indigo-500', action: () => onNewProject() },
-        { label: 'Drawing', description: 'Excalidraw sketch to draw together', icon: 'mdi:draw', color: 'text-orange-500', action: () => onNewDrawing() },
-        { label: 'From template', description: 'Start from a template on this server or Typst Universe', icon: 'mdi:view-grid-plus-outline', color: 'text-sky-500', action: () => onNewFromTemplate() },
-        { label: 'Folder', description: 'Organize your files', icon: 'mdi:folder-plus', color: 'text-yellow-500', action: () => onNewFolder() }
-    ]);
-
-    let importItems = $derived<NewItem[]>([
-        { label: 'File', description: '.docx, .tex, .md, .html', icon: 'mdi:file-import', color: 'text-purple-500', busy: isImporting, action: () => onImport() },
-        { label: 'Word, Google Docs or Notion', description: 'as a project with pictures', icon: 'mdi:file-word-outline', color: 'text-blue-500', action: () => onImportDocument() },
-        ...($zipImportEnabledStore ? [{ label: 'ZIP archive', description: 'as a project', icon: 'mdi:folder-zip-outline', color: 'text-amber-500', action: () => onImportZip() }] : []),
-        { label: 'Git repository', description: 'GitHub, GitLab, Git', icon: 'mdi:git', color: 'text-orange-500', action: () => onImportGit() }
-    ]);
 
     function handleWindowClick(e: MouseEvent) {
         if (!(e.target as HTMLElement).closest('.new-menu-container')) {

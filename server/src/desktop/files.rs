@@ -1,6 +1,7 @@
 use super::*;
 use super::documents::FolderQuery;
 use crate::db::sql;
+use crate::drive::files::replace::{check_unchanged, existing_file, save_data};
 
 #[derive(Serialize)]
 pub struct CloudFile {
@@ -213,6 +214,7 @@ pub struct CloudFileContent {
     pub mime_type: String,
     pub encoding: String,
     pub content: String,
+    pub updated_at: Option<String>,
 }
 
 pub async fn pull_account_file(
@@ -222,8 +224,8 @@ pub async fn pull_account_file(
 ) -> Result<Json<CloudFileContent>, (StatusCode, String)> {
     let user_id = readable_space(&state, &headers).await?;
 
-    let row = sqlx::query_as::<_, (String, String, Vec<u8>, Option<String>)>(
-        sql("SELECT name, mime_type, data, storage_key FROM files WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL"),
+    let row = sqlx::query_as::<_, (String, String, Vec<u8>, Option<String>, Option<String>)>(
+        sql("SELECT name, mime_type, data, storage_key, updated_at FROM files WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL"),
     )
     .bind(&id)
     .bind(&user_id)
@@ -232,7 +234,7 @@ pub async fn pull_account_file(
     .map_err(crate::http::server_errors::hidden)?
     .ok_or((StatusCode::NOT_FOUND, "File not found".to_string()))?;
 
-    let (name, mime_type, inline_data, storage_key) = row;
+    let (name, mime_type, inline_data, storage_key, updated_at) = row;
     let data = state.file_storage.load(inline_data, storage_key).await?;
 
     Ok(Json(CloudFileContent {
@@ -240,7 +242,56 @@ pub async fn pull_account_file(
         mime_type,
         encoding: "base64".to_string(),
         content: BASE64.encode(&data),
+        updated_at,
     }))
+}
+
+#[derive(Deserialize)]
+pub struct ReplaceFileBody {
+    pub content: String,
+    pub base: String,
+}
+
+#[derive(Serialize)]
+pub struct ReplacedFile {
+    pub updated_at: Option<String>,
+}
+
+pub async fn replace_account_file(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(payload): Json<ReplaceFileBody>,
+) -> Result<Json<ReplacedFile>, (StatusCode, String)> {
+    let user_id = authenticate(&state, &headers).await?;
+    let space_id = writable_space(&state, &headers).await?;
+    let file = existing_file(&state, &id).await?;
+    if file.owner_id != space_id {
+        return Err((StatusCode::NOT_FOUND, "File not found".to_string()));
+    }
+
+    let data = BASE64
+        .decode(payload.content.as_bytes())
+        .map_err(|error| (StatusCode::BAD_REQUEST, format!("Invalid base64: {error}")))?;
+    if data.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "The replacement file is empty".to_string()));
+    }
+    crate::integrations::virus_scan::check(&data, "The replacement file").await?;
+
+    let (mime_type,) = sqlx::query_as::<_, (String,)>(sql("SELECT mime_type FROM files WHERE id = $1"))
+        .bind(&id)
+        .fetch_one(&state.db)
+        .await
+        .map_err(crate::http::server_errors::hidden)?;
+    check_unchanged(&state, &id, &payload.base).await?;
+    save_data(&state, &id, &file, &user_id, &mime_type, data).await?;
+
+    let (updated_at,) = sqlx::query_as::<_, (Option<String>,)>(sql("SELECT updated_at FROM files WHERE id = $1"))
+        .bind(&id)
+        .fetch_one(&state.db)
+        .await
+        .map_err(crate::http::server_errors::hidden)?;
+    Ok(Json(ReplacedFile { updated_at }))
 }
 
 pub async fn delete_account_file(

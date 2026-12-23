@@ -56,14 +56,14 @@
         <SelectCheckbox {selection} label={doc.title} class="absolute top-2 right-2 z-10 bg-[var(--color-surface)] p-0.5 shadow-sm" />
     {/if}
 
-    <div class="h-40 w-full bg-[var(--color-surface-muted)] rounded-t-lg overflow-hidden flex items-center justify-center border-b border-[var(--color-line)] relative pointer-events-none">
+    <div class="min-h-40 w-full flex-grow bg-[var(--color-surface-muted)] rounded-t-lg overflow-hidden flex items-center justify-center border-b border-[var(--color-line)] relative pointer-events-none">
         {#if doc.language === 'latex'}
             <span class="absolute top-2 left-2 z-10 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-teal-500 text-white shadow-sm">LaTeX</span>
         {:else if doc.language === 'drawing'}
             <span class="absolute top-2 left-2 z-10 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-orange-500 text-white shadow-sm">Drawing</span>
         {/if}
         {#if doc.thumbnail_svg}
-            <div class="w-full h-full flex items-start justify-center bg-white transition-transform duration-300 group-hover:scale-110">
+            <div class="absolute inset-0 flex items-start justify-center bg-white transition-transform duration-300 group-hover:scale-110">
                 <img src={`data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(doc.thumbnail_svg)))}`} class="w-full h-auto shadow-sm border border-gray-200" alt="Thumbnail" draggable="false" />
             </div>
         {:else}
@@ -74,7 +74,7 @@
     </div>
 
 
-    <div class="p-4 flex flex-col flex-grow">
+    <div class="p-4 flex shrink-0 flex-col gap-2">
         <div class="flex items-start justify-between">
             <h3 class="text-lg font-semibold text-[var(--color-ink)] truncate pr-2 pointer-events-none" title={doc.title}>{doc.title}</h3>
 
@@ -131,10 +131,10 @@
                 {/if}
             </div>
         </div>
-        <div class="mt-2"><TagChips kind="document" id={doc.id} /></div>
-        <p class="text-xs text-[var(--color-ink-muted)] flex items-center gap-1 mt-2 pointer-events-none">
-            <Icon icon="mdi:clock-outline" class="text-sm" />
-            Edited {new Date(doc.updated_at.endsWith('Z') ? doc.updated_at : doc.updated_at + 'Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-        </p>
+        <div class="text-xs text-[var(--color-ink-muted)] flex h-5 items-center gap-1 pointer-events-none">
+            <Icon icon="mdi:clock-outline" class="shrink-0 text-sm" />
+            <span class="min-w-0 flex-1 truncate">Edited {new Date(doc.updated_at.endsWith('Z') ? doc.updated_at : doc.updated_at + 'Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+        </div>
+        <TagChips kind="document" id={doc.id} />
     </div>
 </div>
