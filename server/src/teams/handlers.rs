@@ -1,7 +1,6 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use axum_extra::extract::cookie::SignedCookieJar;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -9,6 +8,7 @@ use uuid::Uuid;
 use super::settings::{team_overview, TeamOverview};
 use super::{policy, require_role, ApiError, TeamRole};
 use crate::accounts::passwords;
+use crate::accounts::signed_in::SignedInUser;
 use crate::accounts::usernames::TakenUsernames;
 use crate::db::{sql, timestamp_now};
 use crate::file_storage::cleanup::{remove_unused, stored_keys, FileHolder};
@@ -52,12 +52,6 @@ pub struct TeamDetail {
 #[derive(Deserialize)]
 pub struct TeamNameRequest {
     pub name: String,
-}
-
-pub fn session_user(jar: &SignedCookieJar) -> Result<String, ApiError> {
-    jar.get("session_user_id")
-        .map(|cookie| cookie.value().to_string())
-        .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))
 }
 
 pub fn internal_error(error: sqlx::Error) -> ApiError {
@@ -126,17 +120,15 @@ pub async fn user_teams(state: &AppState, user_id: &str) -> Result<Vec<TeamSumma
     .await
 }
 
-pub async fn list_teams(State(state): State<AppState>, jar: SignedCookieJar) -> Result<Json<Vec<TeamSummary>>, ApiError> {
-    let user_id = session_user(&jar)?;
+pub async fn list_teams(State(state): State<AppState>, SignedInUser(user_id): SignedInUser) -> Result<Json<Vec<TeamSummary>>, ApiError> {
     Ok(Json(user_teams(&state, &user_id).await.map_err(internal_error)?))
 }
 
 pub async fn create_team(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Json(payload): Json<TeamNameRequest>,
 ) -> Result<(StatusCode, Json<TeamSummary>), ApiError> {
-    let user_id = session_user(&jar)?;
     let name = clean_name(&payload.name)?;
     let team_policy = policy::load_policy(&state).await;
     policy::check_can_create(&state, &team_policy, &user_id).await?;
@@ -182,10 +174,9 @@ pub async fn create_team(
 
 pub async fn get_team(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Path(team_id): Path<String>,
 ) -> Result<Json<TeamDetail>, ApiError> {
-    let user_id = session_user(&jar)?;
     let summary = team_summary(&state, &team_id, &user_id).await?;
     let members = team_members(&state, &team_id).await?;
     let max_members = policy::load_policy(&state).await.max_members_per_team;
@@ -195,10 +186,9 @@ pub async fn get_team(
 
 pub async fn delete_team(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Path(team_id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    let user_id = session_user(&jar)?;
     if require_role(&state, &team_id, &user_id).await? != TeamRole::Owner {
         return Err((StatusCode::FORBIDDEN, "Only the owner can delete the team".to_string()));
     }

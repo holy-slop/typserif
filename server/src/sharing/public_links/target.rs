@@ -74,7 +74,7 @@ async fn document_input(state: &AppState, document_id: &str) -> Option<ProjectIn
 
 async fn project_input(state: &AppState, project_id: &str) -> Option<ProjectInput> {
     let project = sqlx::query_as::<_, Project>(
-        sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1 AND deleted_at IS NULL"),
+        sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at FROM projects WHERE id = $1 AND deleted_at IS NULL"),
     )
     .bind(project_id)
     .fetch_optional(&state.db)

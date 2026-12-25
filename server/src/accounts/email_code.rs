@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::accounts::client_info::ClientInfo;
 use crate::accounts::email_tokens::{self, TokenPurpose, SIGN_IN_CODE_MINUTES};
 use crate::accounts::login_guard::LockoutRules;
-use crate::accounts::{auth_settings, lookup, sign_in};
+use crate::accounts::{auth_settings, credentials, lookup, sign_in};
 use crate::db::sql;
 use crate::AppState;
 
@@ -100,6 +100,7 @@ pub async fn sign_in_with_code(
     }
 
     if user.email_verified == 0 {
+        credentials::clear_unverified_sign_in_methods(&state, &user.id).await?;
         sqlx::query(sql("UPDATE users SET email_verified = 1 WHERE id = $1"))
             .bind(&user.id)
             .execute(&state.db)

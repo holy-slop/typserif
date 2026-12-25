@@ -100,10 +100,12 @@ impl AuthSettings {
         !self.disabled_providers.iter().any(|disabled| disabled == provider_id)
     }
 
-    /// Whether signing in with a provider may create an account. A registration provider
-    /// sends people off to sign up there, so it always needs accounts to be created.
-    pub fn creates_accounts(&self) -> bool {
-        self.auto_create_accounts || self.registration_provider.is_some()
+    pub fn is_registration_provider(&self, provider_id: &str) -> bool {
+        self.registration_provider.as_deref() == Some(provider_id) && self.provider_enabled(provider_id)
+    }
+
+    pub fn creates_accounts_for(&self, provider_id: &str) -> bool {
+        self.auto_create_accounts || self.is_registration_provider(provider_id)
     }
 
     fn validate_registration_provider(&self, sso: &SsoRegistry) -> Result<(), ApiError> {
@@ -160,7 +162,6 @@ pub async fn load(state: &AppState) -> AuthSettings {
             .get(DISABLED_PROVIDERS_KEY)
             .map(|value| value.split(',').map(str::trim).filter(|id| !id.is_empty()).map(str::to_string).collect())
             .unwrap_or_default(),
-        // A saved empty value means "none"; only a missing value falls back to the environment.
         registration_provider: match settings.get(REGISTRATION_PROVIDER_KEY) {
             Some(value) => Some(value.trim().to_string()),
             None => state.sso.default_registration_provider().map(str::to_string),
@@ -275,4 +276,25 @@ pub async fn auth_options(State(state): State<AppState>) -> Json<AuthOptions> {
         registration_provider,
         directory_name: crate::accounts::sso::ldap::directory_name(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AuthSettings;
+
+    #[test]
+    fn only_the_registration_provider_creates_accounts() {
+        let mut settings = AuthSettings { registration_provider: Some("company".to_string()), ..AuthSettings::default() };
+        assert!(settings.creates_accounts_for("company"));
+        assert!(!settings.creates_accounts_for("github"));
+        settings.disabled_providers = vec!["company".to_string()];
+        assert!(!settings.creates_accounts_for("company"));
+    }
+
+    #[test]
+    fn automatic_accounts_apply_to_every_provider() {
+        let settings = AuthSettings { auto_create_accounts: true, ..AuthSettings::default() };
+        assert!(settings.creates_accounts_for("github"));
+        assert!(!AuthSettings::default().creates_accounts_for("github"));
+    }
 }

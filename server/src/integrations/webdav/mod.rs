@@ -150,6 +150,19 @@ async fn move_item(state: &AppState, owner_id: &str, segments: Vec<String>, head
     };
     let destination_path = destination.split_once("://").map(|(_, rest)| rest.split_once('/').map(|(_, path)| format!("/{path}")).unwrap_or_default()).unwrap_or_else(|| destination.to_string());
     let target_segments = segments_of(&destination_path);
+    if target_segments == segments {
+        return plain(StatusCode::FORBIDDEN, "The item is already there");
+    }
+    if segments.starts_with(&target_segments) {
+        return plain(StatusCode::CONFLICT, "An item cannot replace a folder it is in");
+    }
+    let (folder_id, name) = match parent_folder(state, owner_id, &target_segments).await {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    if let Err(error) = content::check_move(state, &resource, folder_id.as_deref(), &name).await {
+        return error_response(error);
+    }
     let overwrite = headers.get("Overwrite").and_then(|value| value.to_str().ok()) != Some("F");
     if let Some(existing) = resolve::resolve(state, owner_id, &target_segments).await {
         if !overwrite {
@@ -159,10 +172,6 @@ async fn move_item(state: &AppState, owner_id: &str, segments: Vec<String>, head
             return error_response(error);
         }
     }
-    let (folder_id, name) = match parent_folder(state, owner_id, &target_segments).await {
-        Ok(found) => found,
-        Err(response) => return response,
-    };
     match content::move_to(state, &resource, folder_id.as_deref(), &name).await {
         Ok(()) => StatusCode::CREATED.into_response(),
         Err(error) => error_response(error),

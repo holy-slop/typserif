@@ -106,14 +106,10 @@
             <SettingsRow
                 label="Create accounts on first sign-in"
                 description={settings.registration_provider
-                    ? 'Always on while a registration provider is selected. Allowed email domains still apply.'
+                    ? 'The registration provider always creates accounts. Turn this on to let every other provider create them too. Allowed email domains still apply.'
                     : 'Make an account when someone signs in with a provider and no account uses their email. Allowed email domains still apply.'}
             >
-                {#if settings.registration_provider}
-                    <ToggleSwitch label="Create accounts on first sign-in" checked={true} disabled />
-                {:else}
-                    <ToggleSwitch label="Create accounts on first sign-in" bind:checked={settings.auto_create_accounts} />
-                {/if}
+                <ToggleSwitch label="Create accounts on first sign-in" bind:checked={settings.auto_create_accounts} />
             </SettingsRow>
             <SettingsRow
                 label="Require verified email"

@@ -2,7 +2,7 @@ import { get, writable } from 'svelte/store';
 import { commentsSidebarOpen } from '../../store';
 import { choosePreviewMode, layoutModeStore, previewModeOptions, previewWindowOption, previewWindowStore } from '../../preview/mode';
 import { suggestingModeStore } from '../../review/suggestions';
-import { exportFormatsFor, type ExportFormat } from '../../preview/typst-api';
+import { exportFormatsFor, formatName, type ExportFormat } from '../../preview/typst-api';
 import type { SlashCommand } from './slash-command-types';
 
 type ConvertedFormat = 'docx' | 'latex' | 'markdown';
@@ -46,7 +46,7 @@ const convertedFormats: { format: ConvertedFormat; label: string; icon: string; 
 function exportCommands(handlers: PageActionHandlers): SlashCommand[] {
     const rendered: SlashCommand[] = exportFormatsFor(handlers.isLatex).map((option) => ({
         id: `export-${option.format}`,
-        label: `Export as ${option.format.toUpperCase()}`,
+        label: `Export as ${formatName(option.format)}`,
         description: `Download a ${option.label}`,
         icon: option.icon,
         group: 'File',

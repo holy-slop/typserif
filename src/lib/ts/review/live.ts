@@ -5,6 +5,7 @@ import type { EditingMode } from '../store';
 
 const DRAFT_FIELD = 'suggestionDraft';
 const REVIEW_VERSION_FIELD = 'reviewVersion';
+const SERVER_REVIEW_VERSION_FIELD = 'serverReviewVersion';
 const EDITING_MODE_FIELD = 'editingMode';
 const REMOTE_DRAFT_PREFIX = 'remote-draft-';
 const FINISHED_DRAFT_REFRESH_MS = 1500;
@@ -64,6 +65,12 @@ function noticeRemoteReviewChanges(awareness: Awareness, state: WatchedState) {
     let changed = false;
     awareness.getStates().forEach((clientState, clientId) => {
         if (clientId === awareness.clientID) return;
+        const serverVersion = clientState[SERVER_REVIEW_VERSION_FIELD] as number | undefined;
+        if (serverVersion !== undefined) {
+            if (state.reviewVersions.get(clientId) !== serverVersion) changed = true;
+            state.reviewVersions.set(clientId, serverVersion);
+            return;
+        }
         const version = clientState[REVIEW_VERSION_FIELD] as number | undefined;
         if (version === undefined) return;
         const previous = state.reviewVersions.get(clientId);

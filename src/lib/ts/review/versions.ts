@@ -10,6 +10,7 @@ export interface VersionSummary {
     updated_at: string | null;
     kind: VersionKind;
     label: string | null;
+    via_key: string | null;
 }
 
 export interface DocumentVersion extends VersionSummary {

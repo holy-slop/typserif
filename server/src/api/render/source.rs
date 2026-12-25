@@ -1,11 +1,11 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
 use crate::api::authentication::ApiCaller;
-use crate::api::errors::{failure_report, failure_response, CompileErrorDetail, FailureReport};
+use crate::api::errors::{failure_report, failure_response, typst_project_report, CompileErrorDetail, CompileErrorResponse, FailureReport};
 use crate::api::options::{content_response, RenderFormat};
 use crate::api::render::InlineFile;
 use crate::api::render::cache::{add_inline_files, cache_key, cached_render, prune_cache, store_render};
@@ -59,7 +59,10 @@ impl SourceJob {
 }
 
 pub async fn project_input(state: &AppState, caller: &ApiCaller, job: &SourceJob) -> ProjectInput {
-    let mut files = account_files(state, &caller.account_id, &[job.text.as_str()], &HashSet::new()).await;
+    let mut files = match &caller.items {
+        Some(_) => HashMap::new(),
+        None => account_files(state, &caller.account_id, &[job.text.as_str()], &HashSet::new()).await,
+    };
     crate::fonts::add_library_fonts(state, &caller.account_id, &mut files).await;
     add_inline_files(&mut files, &job.files);
     ProjectInput::single_named(job.language.entrypoint(), job.text.clone(), files)
@@ -79,7 +82,8 @@ pub async fn render_job(state: &AppState, caller: &ApiCaller, job: SourceJob, fo
     let label = job.cache_label(format);
     let page = image.page.to_string();
     let scale = image.scale.to_string();
-    let key = cache_key(&caller.account_id, &[&label, &page, &scale, &job.text], &job.files);
+    let cache_owner = if caller.items.is_some() { &caller.key_id } else { &caller.account_id };
+    let key = cache_key(cache_owner, &[&label, &page, &scale, &job.text], &job.files);
     if let Some(data) = cached_render(state, &key, &label).await {
         return content_response(format.content_type(), data);
     }
@@ -105,14 +109,47 @@ struct CheckResponse {
     details: Vec<CompileErrorDetail>,
 }
 
+impl CheckResponse {
+    fn valid(pages: usize) -> Self {
+        Self { valid: true, pages: Some(pages), error: None, details: Vec::new() }
+    }
+
+    fn failed(report: CompileErrorResponse) -> Self {
+        Self { valid: false, pages: None, error: Some(report.error), details: report.details }
+    }
+}
+
+fn typst_sources(files: &HashMap<String, Vec<u8>>) -> HashMap<String, String> {
+    files
+        .iter()
+        .filter(|(path, _)| path.ends_with(".typ"))
+        .map(|(path, data)| (path.clone(), String::from_utf8_lossy(data).into_owned()))
+        .collect()
+}
+
+pub async fn check_stored(input: ProjectInput) -> Response {
+    let entrypoint = input.entrypoint.clone();
+    let sources = typst_sources(&input.files);
+    let failure = match render::page_count(input).await {
+        Ok(pages) => return Json(CheckResponse::valid(pages)).into_response(),
+        Err(failure) => failure,
+    };
+    if let RenderFailure::Typst(diagnostics) = failure {
+        return Json(CheckResponse::failed(typst_project_report(&entrypoint, &sources, diagnostics))).into_response();
+    }
+    match failure_report(None, failure) {
+        FailureReport::Compile(report) => Json(CheckResponse::failed(report)).into_response(),
+        FailureReport::Other(response) => response,
+    }
+}
+
 pub async fn check_job(state: &AppState, caller: &ApiCaller, job: SourceJob) -> Response {
     let input = project_input(state, caller, &job).await;
     match render::page_count(input).await {
-        Ok(pages) => Json(CheckResponse { valid: true, pages: Some(pages), error: None, details: Vec::new() }).into_response(),
+        Ok(pages) => Json(CheckResponse::valid(pages)).into_response(),
         Err(failure) => match failure_report(job.typst_source(), failure) {
             FailureReport::Compile(report) => {
-                let report = report.without_wrapper_lines(job.lines_before_code);
-                Json(CheckResponse { valid: false, pages: None, error: Some(report.error), details: report.details }).into_response()
+                Json(CheckResponse::failed(report.without_wrapper_lines(job.lines_before_code))).into_response()
             }
             FailureReport::Other(response) => response,
         },

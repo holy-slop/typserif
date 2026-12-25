@@ -61,14 +61,18 @@ pub async fn push(
     Person(person_id): Person,
     Json(payload): Json<PushRequest>,
 ) -> Result<Json<PushResponse>, ApiError> {
-    let access = editable_project(&state, &project_id, &user_id).await?;
-    let link = require_link(&state, &project_id).await?;
-    load_policy(&state).await.check_provider(link.provider)?;
-    let message = clean_message(&payload.message)?;
-    check_rate(&user_id)?;
-    let _guard = lock_project(&project_id)?;
+    Ok(Json(push_project(&state, &project_id, &user_id, &person_id, payload).await?))
+}
 
-    let repo = link.remote(&person_id)?;
+pub async fn push_project(state: &AppState, project_id: &str, user_id: &str, person_id: &str, payload: PushRequest) -> Result<PushResponse, ApiError> {
+    let access = editable_project(state, project_id, user_id).await?;
+    let link = require_link(state, project_id).await?;
+    load_policy(state).await.check_provider(link.provider)?;
+    let message = clean_message(&payload.message)?;
+    check_rate(user_id)?;
+    let _guard = lock_project(project_id)?;
+
+    let repo = link.remote(person_id)?;
     let head = remote::head(&repo).await?;
     let base_commit = link.base_commit.clone().unwrap_or_default();
     if head != base_commit {
@@ -76,8 +80,8 @@ pub async fn push(
     }
 
     let rules = link.rules();
-    let mut local = local_files::load(&state, &project_id, &rules).await?;
-    let saved = snapshot::load(&state, &project_id).await?;
+    let mut local = local_files::load(state, project_id, &rules).await?;
+    let saved = snapshot::load(state, project_id).await?;
     let selected: Option<HashSet<&String>> = payload.paths.as_ref().map(|paths| paths.iter().collect());
     let changes: Vec<(String, ChangeKind)> = local_changes(&local, &saved, &rules)
         .into_iter()
@@ -110,7 +114,7 @@ pub async fn push(
         })
         .collect();
 
-    let author = commit_author(&state, &person_id).await?;
+    let author = commit_author(state, person_id).await?;
     let commit = remote::commit(&repo, &base_commit, file_changes, &message, &author).await?;
 
     let pushed_shas: HashMap<String, String> = remote::list_files(&repo, &commit)
@@ -129,12 +133,12 @@ pub async fn push(
             _ => {}
         }
     }
-    snapshot::apply(&state, &project_id, &update, &commit, &timestamp_now()).await?;
+    snapshot::apply(state, project_id, &update, &commit, &timestamp_now()).await?;
 
-    let link = require_link(&state, &project_id).await?;
-    Ok(Json(PushResponse {
-        link: link.view(access.is_owner, &person_id),
+    let link = require_link(state, project_id).await?;
+    Ok(PushResponse {
+        link: link.view(access.is_owner, person_id),
         commit,
         pushed: changes.into_iter().map(|(path, _)| path).collect(),
-    }))
+    })
 }

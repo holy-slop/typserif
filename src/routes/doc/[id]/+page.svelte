@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { brandingStore } from '#lib/ts/themes/branding';
+	import { driveUrl } from '#lib/ts/drive/folder-location';
 	import { recordOpened } from '#lib/ts/drive/recent';
 	import { onMount, untrack } from 'svelte';
 	import { get } from 'svelte/store';
@@ -26,6 +27,8 @@
 	import SuggestionHighlights from '#lib/components/suggestions/SuggestionHighlights.svelte';
 	import CommentsPanel from '#lib/components/comments/CommentsPanel.svelte';
 	import { editorErrors, documentStatsStore, speakerNotesStore, commentsSidebarOpen, editorViewStore, outlineVisibleStore } from '#lib/ts/store';
+	import { documentDataFiles } from '#lib/ts/data-table/account-stores';
+	import { hasLinkedCopies, refreshLinkedCopies } from '#lib/ts/data-table/linked-copies';
 	import { bibliographyChangedStore } from '#lib/ts/integrations/citations';
 	import { layoutModeStore, previewVisibleStore, previewWindowStore, splitRatioStore } from '#lib/ts/preview/mode';
 	import PreviewWindowHost from '#lib/components/editor/PreviewWindowHost.svelte';
@@ -52,6 +55,9 @@
 	import { startsImageCall } from '#lib/ts/editor/image-edit';
 	import PageMarkTracker from '#lib/components/preview/PageMarkTracker.svelte';
 	import { previewTypingKeys } from '#lib/ts/preview/live/typing-keys';
+	import LabelRenameDialog from '#lib/components/editor/LabelRenameDialog.svelte';
+	import { LabelTools } from '#lib/ts/editor/labels/label-tools.svelte';
+	import { documentLabelSource } from '#lib/ts/editor/labels/document-label-source';
 
 	const DRAFT_KEY = 'main';
 
@@ -60,8 +66,10 @@
 	let errors = $derived(live?.errors ?? []);
 	let draftsActive = $state(false);
 	let initialized = $state(false);
+	let textLoaded = $state(false);
 	let documentTitle = $state('Untitled Document');
 	let role = $state<DocumentRole>('viewer');
+	let driveHref = $state('/drive');
 	let roleLoaded = $state(false);
 	let language = $state<DocumentLanguage>('typst');
 
@@ -93,7 +101,10 @@
 				: hiddenSourceClass
 			: `flex flex-col relative min-h-[50%] md:min-h-0 bg-transparent ${editorWidthClass}`
 	);
-	const editorExtensions = [reviewExtensions(), cursorClickSync(syncPreviewToCursor), caretFollower(followCaret), previewTypingKeys((view, direction, extend) => typing.moveVertically(view, direction, extend))];
+	const labelTools = new LabelTools(
+		documentLabelSource({ documentId: page.params.id ?? '', path: () => outlinePath, text: () => text, canEdit: () => canEdit, reveal: jumpToOffset })
+	);
+	const editorExtensions = [labelTools.extension, reviewExtensions(), cursorClickSync(syncPreviewToCursor), caretFollower(followCaret), previewTypingKeys((view, direction, extend) => typing.moveVertically(view, direction, extend))];
 	let jumpTo = $state<(PagePoint & { seq: number }) | null>(null);
 
 	const pageMarks = new PageMarks(() => live);
@@ -209,6 +220,16 @@
 		untrack(updateDrafts);
 	});
 
+	async function refreshDataTables() {
+		if (!text || !hasLinkedCopies(text.toString().match(/[^"\n]+\.csv/gi) ?? [])) return;
+		const updated = await refreshLinkedCopies(documentDataFiles(page.params.id ?? '')).catch(() => []);
+		if (updated.length > 0) live?.refresh();
+	}
+
+	$effect(() => {
+		if (textLoaded && canEdit) untrack(() => void refreshDataTables());
+	});
+
 	beforeNavigate(confirmLeavingWithUnsavedEdits);
 
 	onMount(() => {
@@ -239,6 +260,7 @@
 					documentTitle = doc.title;
 				}
 				role = doc?.effective_role ?? 'viewer';
+				driveHref = driveUrl(doc);
 				useItemWorkspace(`/doc/${docId}`, doc, $userStore?.id);
 				language = documentLanguage(doc?.language);
 				roleLoaded = true;
@@ -248,6 +270,9 @@
 
 		initYjs(docId);
 		initialized = true;
+		provider?.on('sync', (synced: boolean) => {
+			if (synced) textLoaded = true;
+		});
 		const stopFollowController = createFollowController({ sources: presenceSources });
 
 		text?.observe(updateDrafts);
@@ -269,7 +294,7 @@
 
 <div class="flex flex-col h-screen relative" class:focus-mode={$focusModeStore}>
 	<div data-focus-hidden class="contents">
-		<Toolbar title={documentTitle} docId={page.params.id ?? ''} {role} {language} />
+		<Toolbar title={documentTitle} docId={page.params.id ?? ''} {role} {language} {driveHref} />
 	</div>
 
 	<main class="flex-1 flex flex-col md:flex-row overflow-hidden relative" style="--editor-grow: {$splitRatioStore}; --preview-grow: {1 - $splitRatioStore}">
@@ -330,6 +355,10 @@
 
 	<DocFooter goalKey={isViewer ? '' : `document:${page.params.id}`} />
 </div>
+
+{#if labelTools.renaming}
+	<LabelRenameDialog tools={labelTools} label={labelTools.renaming} />
+{/if}
 
 {#if initialized && !isViewer}
 	<EditorContextMenu {canComment} />

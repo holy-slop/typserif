@@ -49,7 +49,7 @@ export function fileType(file: any): ItemType {
     const mimeType = (file.mime_type ?? '').toLowerCase();
     const name = (file.name ?? '').toLowerCase();
     if (mimeType.startsWith('image/')) return 'image';
-    if (mimeType === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
+    if (mimeType === 'application/pdf' || /\.(pdf|tys)$/.test(name)) return 'pdf';
     if (mimeType.startsWith('font/') || /\.(ttf|otf|ttc|otc|woff2?)$/.test(name)) return 'font';
     return 'other';
 }

@@ -30,7 +30,7 @@ pub async fn add_comment(
     Json(payload): Json<CreateCommentRequest>,
 ) -> Result<Json<CommentView>, ApiError> {
     let target = project_file_target(&state, &project_id, &file_id).await?;
-    Ok(Json(comments::create_comment(&state, target, &user_id, payload).await?))
+    Ok(Json(comments::create_comment(&state, target, &user_id, None, payload).await?))
 }
 
 pub async fn update_comment(
@@ -66,7 +66,7 @@ pub async fn create_suggestion(
     Json(payload): Json<CreateSuggestionRequest>,
 ) -> Result<Json<SuggestionView>, ApiError> {
     let target = project_file_target(&state, &project_id, &file_id).await?;
-    Ok(Json(suggestions::create_suggestion_for(&state, target, &user_id, payload).await?))
+    Ok(Json(suggestions::create_suggestion_for(&state, target, &user_id, None, payload).await?))
 }
 
 pub async fn update_suggestion(

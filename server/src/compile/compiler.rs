@@ -1,3 +1,4 @@
+use crate::compile::pdf_standards::PdfVariant;
 use crate::compile::positions;
 use crate::compile::speaker_notes::Note;
 use crate::compile::world::{MemoryWorld, TodayAnswer, UsedResources};
@@ -11,7 +12,7 @@ use typst::utils::Scalar;
 use typst::model::Document;
 use typst_html::{HtmlDocument, HtmlOptions};
 use typst_layout::PagedDocument;
-use typst_pdf::{pdf, PdfOptions};
+use typst_pdf::pdf;
 use typst_render::{render, PngFormat, RenderOptions};
 use typst_svg::{SvgFormat, SvgOptions};
 
@@ -227,7 +228,7 @@ pub fn spawn_cache_eviction() {
     let max_idle_ticks = env_usize("TYPST_CACHE_MAX_IDLE_MINUTES", 60).max(1);
     let max_memory = cache_memory_budget();
     tracing::info!(
-        "Typst cache: entries dropped after {max_idle_ticks} min unused, or after 1 min above {} MB resident",
+        "Cache keeps results for {max_idle_ticks} min, or for 1 min when memory use is above {} MB",
         max_memory / 1_000_000
     );
     std::thread::Builder::new()
@@ -236,7 +237,7 @@ pub fn spawn_cache_eviction() {
             std::thread::sleep(CACHE_TICK);
             let over_budget = resident_bytes().is_some_and(|rss| rss > max_memory);
             if over_budget {
-                tracing::info!("Typst cache: over the memory budget, dropping entries unused for 1 min");
+                tracing::info!("Memory use is high, so the cache only keeps results from the last minute");
             }
             typst::comemo::evict(if over_budget { 1 } else { max_idle_ticks });
         })
@@ -358,6 +359,7 @@ impl TypstCompiler {
     pub fn export_pdf(
         &self,
         input: ProjectInput,
+        variant: PdfVariant,
     ) -> Result<Vec<u8>, CompileFailure> {
         let world = input.into_world(false);
         match typst::compile::<PagedDocument>(&world) {
@@ -365,7 +367,7 @@ impl TypstCompiler {
                 output: Ok(doc),
                 warnings: _,
             } => {
-                let opts = PdfOptions::default();
+                let opts = variant.options();
                 pdf(&doc, &opts).output.map_err(|errors| {
                     use typst::WorldExt;
                     errors.into_iter().map(|d| {

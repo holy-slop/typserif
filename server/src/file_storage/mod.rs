@@ -84,7 +84,7 @@ impl FileStorage {
             .unwrap_or(DEFAULT_CACHE_MEGABYTES);
         let remote = non_empty_environment("S3_BUCKET").map(build_remote);
         if remote.is_some() {
-            tracing::info!("Uploaded files are stored in S3-compatible object storage");
+            tracing::info!("Uploaded files are kept in S3-compatible object storage");
         }
         Self {
             remote,

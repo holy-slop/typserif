@@ -91,6 +91,7 @@ The outline lists the headings of a Typst or LaTeX document on the left side of 
 - Use the arrow next to a heading to fold its subsections, or the button at the top to fold or unfold all of them.
 - Type in **Filter headings** to find a heading in a long document.
 - With the outline focused, the up and down arrow keys move between headings, left and right fold and unfold, and Enter jumps.
+- Drag a heading to move its whole section, with everything under it, to another place. With the keyboard, press ++alt+up++ or ++alt+down++. Comments inside a moved section lose their place in the text.
 - Drag the right edge of the outline to make it wider or narrower.
 
 Turn it on or off with the **Outline** button in the top bar or **View → Outline**. The app remembers your choice for documents and projects. In a project it also works for Markdown files, see [Document outline](projects.md#document-outline).
@@ -124,6 +125,8 @@ The **Insert** button adds things at the cursor:
 |---|---|
 | Image | Search the images in your drive (and, in a project, the project's own images), or upload a new one with the button, by dropping it in, or by pasting it. Picking a drive image in a project copies it into the project. Type to search, use the arrow keys to pick, and press ++enter++ to insert. |
 | Table | Choose how many rows and columns, with an optional header row and caption. |
+| Figure grid | Put several images side by side with (a), (b), (c) under them. In a Typst file you can also zoom into the same area of every image: drag on the first one to choose the area. To change it later, edit the `zoom-area` line. |
+| Notation table | List the symbols used in your math. Choose which ones to include and write what they mean. Meanings written as "where $x$ is the ..." are filled in for you. |
 | Document | Include another document you own or that is shared with you. |
 | Symbol | Search math and text symbols by name, such as "arrow" or "alpha". |
 | Emoji | Search emoji by name. |
@@ -194,10 +197,10 @@ These are the shortcuts out of the box. On a Mac, use ++cmd++ instead of ++ctrl+
 | ++ctrl+h++ | Find and replace |
 | ++ctrl+alt+m++ | Comment on the selected text |
 | ++shift+alt+f++ | Format a Typst file |
+| ++f12++ or ++ctrl++ and click | Go to where a label, citation or function is defined |
+| ++f2++ | Rename a label, citation key or function everywhere it is used |
+| ++shift+f12++ | Find where something is used |
 | ++ctrl+z++ and ++ctrl+y++ | Undo and redo (++cmd+z++ and ++cmd+shift+z++ on a Mac) |
-| ++f2++ | Rename a symbol (Typst files with the language server on) |
-| ++f12++ | Go to definition (Typst files with the language server on) |
-| ++shift+f12++ | Find references (Typst files with the language server on) |
 | ++ctrl+p++ | Search Everywhere (projects) |
 | ++ctrl+shift+f++ | Find in Files (projects) |
 | ++ctrl+shift+h++ | Replace in Files (projects) |

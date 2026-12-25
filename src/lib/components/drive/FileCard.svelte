@@ -1,11 +1,14 @@
 <script lang="ts">
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
+    import MarkdownThumbnail from '#lib/components/markdown/MarkdownThumbnail.svelte';
     import TagChips from './tags/TagChips.svelte';
     import { tagPickerStore } from '#lib/ts/drive/tags';
     import { fileDataUrl } from '#lib/ts/drive/item-info';
+    import { isDataName } from '#lib/ts/data-table/data-file';
+    import { isMarkdownPath } from '#lib/ts/editor/file-kind';
     import ReplaceFileButton from './ReplaceFileButton.svelte';
     import SelectCheckbox from './SelectCheckbox.svelte';
-    import type { ItemSelection } from '#lib/ts/drive/selection.svelte';
+    import { selectionKey, type ItemSelection } from '#lib/ts/drive/selection.svelte';
 
     let { file, deleteFile, openRename, openPreview, openInfo = undefined, onReplaced = undefined, readOnly = false, canDelete = undefined, canRename = undefined, selection = undefined }: {
         file: any;
@@ -25,9 +28,11 @@
     let lowerName = $derived(file.name.toLowerCase());
     let isFont = $derived(lowerName.endsWith('.ttf') || lowerName.endsWith('.otf'));
     let isImage = $derived(file.mime_type.startsWith('image/'));
+    let isMarkdown = $derived(isMarkdownPath(file.name));
     let isPdf = $derived(file.mime_type === 'application/pdf' || lowerName.endsWith('.pdf'));
     let fileUrl = $derived(fileDataUrl(file));
-    let previewFailed = $state(false);
+    let failedUrl = $state('');
+    let previewFailed = $derived(failedUrl === fileUrl);
 
     let shownDate = $derived(file.updated_at ?? file.created_at);
     let uploadedDate = $derived(
@@ -42,11 +47,17 @@
     }
 </script>
 
+{#snippet typeIcon()}
+    <div class="p-4 bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 rounded-lg transition-transform duration-300 group-hover:scale-110">
+        <Icon icon={isPdf ? 'mdi:file-pdf-box' : isMarkdown ? 'mdi:language-markdown-outline' : isImage ? 'mdi:image-outline' : isDataName(file.name) ? 'mdi:table' : 'mdi:file-outline'} class="text-4xl" />
+    </div>
+{/snippet}
+
 <div
     class="bg-[var(--color-surface)] rounded-lg shadow-sm border border-[var(--color-line)] flex flex-col transition relative group {isFont ? 'cursor-default' : 'hover:border-[var(--color-accent)] cursor-pointer'} {selection?.selected ? 'ring-2 ring-[var(--color-accent)] border-[var(--color-accent)]' : ''}"
     role="button"
     tabindex="0"
-    data-drive-item
+    data-drive-item={selectionKey('file', file.id)}
     onclick={(event) => { if (selection?.click(event)) return; handleOpen(); }}
     onkeydown={(e) => e.key === 'Enter' && handleOpen()}
     draggable="true"
@@ -55,28 +66,30 @@
     {#if selection}
         <SelectCheckbox {selection} label={file.name} class="absolute top-2 right-2 z-10 bg-[var(--color-surface)] p-0.5 shadow-sm" />
     {/if}
-    <div class="h-40 w-full bg-[var(--color-surface-muted)] rounded-t-lg overflow-hidden flex items-center justify-center border-b border-[var(--color-line)] pointer-events-none">
+    <div class="relative min-h-40 w-full flex-grow bg-[var(--color-surface-muted)] rounded-t-lg overflow-hidden flex items-center justify-center border-b border-[var(--color-line)] pointer-events-none">
         {#if isImage && !previewFailed}
             <img
                 src={fileUrl}
                 alt={file.name}
                 loading="lazy"
                 draggable="false"
-                onerror={() => (previewFailed = true)}
-                class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
+                onerror={() => (failedUrl = fileUrl)}
+                class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
             />
+        {:else if isMarkdown}
+            {#key fileUrl}
+                <MarkdownThumbnail fileId={file.id} fallback={typeIcon} />
+            {/key}
         {:else if isFont}
             <div class="p-4 bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 rounded-lg transition-transform duration-300 group-hover:scale-110">
                 <Icon icon="mdi:format-font" class="text-4xl" />
             </div>
         {:else}
-            <div class="p-4 bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 rounded-lg transition-transform duration-300 group-hover:scale-110">
-                <Icon icon={isPdf ? 'mdi:file-pdf-box' : isImage ? 'mdi:image-outline' : 'mdi:file-outline'} class="text-4xl" />
-            </div>
+            {@render typeIcon()}
         {/if}
     </div>
 
-    <div class="p-4 flex flex-col flex-grow">
+    <div class="p-4 flex shrink-0 flex-col gap-2">
         <div class="flex items-start justify-between gap-2">
             <h3 class="text-lg font-semibold text-[var(--color-ink)] truncate pointer-events-none" title={file.name}>{file.name}</h3>
             <div class="flex items-center gap-0.5 flex-shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
@@ -113,10 +126,10 @@
                 {/if}
             </div>
         </div>
-        <div class="mt-2"><TagChips kind="file" id={file.id} /></div>
-        <p class="text-xs text-[var(--color-ink-muted)] flex items-center gap-1 mt-2 pointer-events-none">
-            <Icon icon={isFont ? 'mdi:format-font' : isImage ? 'mdi:image-outline' : 'mdi:clock-outline'} class="text-sm" />
-            {file.updated_at ? 'Replaced' : 'Uploaded'} {uploadedDate}
-        </p>
+        <div class="text-xs text-[var(--color-ink-muted)] flex h-5 items-center gap-1 pointer-events-none">
+            <Icon icon={isFont ? 'mdi:format-font' : isImage ? 'mdi:image-outline' : 'mdi:clock-outline'} class="shrink-0 text-sm" />
+            <span class="min-w-0 flex-1 truncate">{file.updated_at ? 'Replaced' : 'Uploaded'} {uploadedDate}</span>
+        </div>
+        <TagChips kind="file" id={file.id} />
     </div>
 </div>

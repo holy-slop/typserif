@@ -7,7 +7,7 @@
 
 # Typserif
 
-[![Version](https://img.shields.io/badge/version-2.5.2-blue.svg)](https://github.com/sudotea/Typserif/releases)
+[![Version](https://img.shields.io/badge/version-2.5.5-blue.svg)](https://github.com/sudotea/Typserif/releases)
 [![Typst](https://img.shields.io/badge/Typst-0.15.1-239dad?logo=typst&logoColor=white)](https://typst.app/)
 [![Rust](https://img.shields.io/badge/Rust-1.92+-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![SvelteKit](https://img.shields.io/badge/SvelteKit-5-ff3e00?logo=svelte&logoColor=white)](https://svelte.dev/docs/kit)
@@ -19,9 +19,6 @@
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/gRsKdTYj7A)
 
 Typserif is a self-hosted place to write, organize and share [Typst](https://typst.app/) documents in your browser. Write on one side, see the finished pages on the other, and work on the same document with other people at the same time.
-
-> [!NOTE]
-> Typserif used to be called TypstDrive. The repository is now sudotea/Typserif and the Docker image is `ghcr.io/sudotea/typserif`. Installs that use `ghcr.io/sirblobby/typserif` should [switch to the new image](https://sudotea.github.io/Typserif/self-hosting/updates-and-backups/#moving-to-the-sudotea-image). Existing installs keep their data: see [moving from TypstDrive](https://sudotea.github.io/Typserif/self-hosting/updates-and-backups/#moving-from-typstdrive). Share ideas in [issue #43](https://github.com/sudotea/Typserif/issues/43) or on the [Discord](https://discord.gg/gRsKdTYj7A).
 
 > [!NOTE]
 > Typserif is a community project. It is not affiliated with, endorsed by, or supported by the official Typst project. It uses the open-source Typst compiler, and links to Typst documentation and Typst Universe open the official Typst website. Please report problems on the [Typserif issue tracker](https://github.com/sudotea/Typserif/issues).
@@ -59,9 +56,9 @@ Full documentation, including a user guide, self-hosting, administration and the
 
 ### Organizing and Sharing
 
-- **Drive**: Folders with custom colors, sorting, grid and list views, stars, file previews, duplicating documents and projects, selecting several items to move, star or delete them together, and a trash that keeps deleted items for 30 days.
+- **Drive**: Folders with custom colors, sorting, grid and list views, stars, file previews, duplicating documents and projects, selecting several items to move, star or delete them together, a right-click menu for uploading, creating and item actions, and a trash that keeps deleted items for 30 days.
 - **Search**: A search bar with filters for type, extension, state, role, date and size, and `doc:` to search the text inside documents.
-- **Tags and Recent Items**: Personal colored tags on any item with a `tag:` search filter, and a row of the items you opened last.
+- **Tags and Recent Items**: Personal colored tags on any item with a `tag:` search filter, and a row of the items you opened last, which you can hide in **Settings → Appearance**.
 - **WebDAV and Backups**: Open your drive as a network drive with app passwords, download it all as a ZIP, or back it up every day or week to Nextcloud, WebDAV or S3-compatible storage.
 - **Imports**: Bring in Word and Google Docs files with their pictures, Notion exports and Overleaf projects.
 - **Projects**: Multi-file workspaces for books, theses and templates, with editor tabs you can drag, a file switcher, Find in Files, a document outline, live Markdown previews, image and PDF previews in the file list, drag and drop in the file tree, and import from and download as a ZIP.

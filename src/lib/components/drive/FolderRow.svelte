@@ -6,7 +6,7 @@
     import { folderIconStyle, folderTileStyle } from '#lib/ts/drive/folder-colors';
     import FolderColorPicker from './FolderColorPicker.svelte';
     import SelectCheckbox from './SelectCheckbox.svelte';
-    import type { ItemSelection } from '#lib/ts/drive/selection.svelte';
+    import { selectionKey, type ItemSelection } from '#lib/ts/drive/selection.svelte';
 
     let { folder, dragOverFolderId, navigateToFolder, handleDrop, deleteFolder, setDragOverFolderId, activeMenu, setActiveMenu, shareFolder = undefined, openInfo = undefined, openRename = undefined, changeColor = undefined, readOnly = false, canDelete = undefined, canRename = undefined, canShare = false, selection = undefined }: {
         folder: any;
@@ -59,7 +59,7 @@
     class="flex flex-row items-center p-3 bg-[var(--color-surface)] border border-[var(--color-line)] rounded-lg shadow-sm cursor-pointer group transition relative {dragOverFolderId === folder.id ? 'ring-2 ring-[var(--color-accent)] bg-[var(--color-accent-soft)]' : 'hover:border-[var(--color-accent)]'} {menuOpen ? 'z-30' : ''} {selection?.selected ? 'ring-2 ring-[var(--color-accent)] border-[var(--color-accent)]' : ''}"
     role="button"
     tabindex="0"
-    data-drive-item
+    data-drive-item={selectionKey('folder', folder.id)}
     onclick={(event) => { if (selection?.click(event)) return; navigateToFolder(folder); }}
     onkeydown={(e) => e.key === 'Enter' && navigateToFolder(folder)}
     ondragover={allowDrop}
@@ -75,7 +75,7 @@
     </div>
     <div class="min-w-0 w-full pointer-events-none pr-6">
         <p class="font-medium text-[var(--color-ink)] text-sm truncate">{folder.name}</p>
-        <TagChips kind="folder" id={folder.id} compact />
+        <TagChips kind="folder" id={folder.id} />
         {#if folder.effective_role}
             <p class="text-xs text-[var(--color-ink-muted)] truncate capitalize">{folder.effective_role}</p>
         {/if}

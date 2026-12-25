@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::accounts::client_info::ClientInfo;
 use crate::accounts::email_tokens::{self, TokenPurpose};
-use crate::accounts::{auth_settings, lookup, passwords, sessions};
+use crate::accounts::{auth_settings, credentials, lookup, passwords};
 use crate::db::sql;
 use crate::AppState;
 
@@ -63,6 +63,11 @@ pub async fn confirm_reset(
     let invalid = (StatusCode::BAD_REQUEST, "This reset link is invalid or has expired".to_string());
     let consumed = email_tokens::consume(&state, &payload.token, TokenPurpose::ResetPassword).await.ok_or(invalid)?;
 
+    let account = lookup::user_by_id(&state, &consumed.user_id).await?;
+    if account.is_some_and(|user| user.email_verified == 0) {
+        credentials::clear_unverified_sign_in_methods(&state, &consumed.user_id).await?;
+    }
+
     let password_hash = passwords::hash_password(&payload.password).await.map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
     sqlx::query(sql(
         "UPDATE users SET password_hash = $1, password_change_required = 0, temporary_password_expires_at = NULL, email_verified = CASE WHEN LOWER(email) = LOWER($2) THEN 1 ELSE email_verified END WHERE id = $3",
@@ -74,9 +79,7 @@ pub async fn confirm_reset(
     .await
     .map_err(crate::http::server_errors::hidden)?;
 
-    sessions::end_all_sessions(&state, &consumed.user_id, None).await?;
-    crate::sharing::access::revoke_user_sessions(&state, &consumed.user_id).await;
-    crate::desktop::tokens::revoke_all_devices(&state, &consumed.user_id).await.map_err(crate::http::server_errors::hidden)?;
+    credentials::revoke_access(&state, &consumed.user_id).await?;
     state.login_guard.record_success("login", &consumed.email);
     state.login_guard.record_success(RESET_SCOPE, &consumed.email);
 

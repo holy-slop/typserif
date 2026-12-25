@@ -33,6 +33,7 @@ pub struct CommentView {
     pub updated_at: Option<String>,
     pub assigned_to: Option<String>,
     pub assignee: Option<PersonSummary>,
+    pub via_key: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -51,11 +52,11 @@ pub struct UpdateCommentRequest {
     pub assigned_to: Option<String>,
 }
 
-type CommentRow = (String, String, Option<String>, String, String, i64, Option<String>, Option<String>, Option<String>, String, Option<String>, Option<String>);
+type CommentRow = (String, String, Option<String>, String, String, i64, Option<String>, Option<String>, Option<String>, String, Option<String>, Option<String>, Option<String>);
 
 fn select_comments(kind: ReviewKind) -> String {
     format!(
-        "SELECT id, {}, parent_id, user_id, content, resolved, anchor_start, anchor_end, quoted_text, created_at, updated_at, assigned_to FROM {}",
+        "SELECT id, {}, parent_id, user_id, content, resolved, anchor_start, anchor_end, quoted_text, created_at, updated_at, assigned_to, via_key FROM {}",
         kind.target_column(),
         kind.comments_table()
     )
@@ -84,7 +85,7 @@ async fn to_views(state: &AppState, kind: ReviewKind, rows: Vec<CommentRow>) -> 
     let author_ids: Vec<String> = rows.iter().flat_map(|row| std::iter::once(row.3.clone()).chain(row.11.clone())).collect();
     let directory = load_people(state, &author_ids).await;
     rows.into_iter()
-        .map(|(id, target_id, parent_id, user_id, content, resolved, anchor_start, anchor_end, quoted_text, created_at, updated_at, assigned_to)| CommentView {
+        .map(|(id, target_id, parent_id, user_id, content, resolved, anchor_start, anchor_end, quoted_text, created_at, updated_at, assigned_to, via_key)| CommentView {
             author: directory.get(&user_id).cloned(),
             assignee: assigned_to.as_ref().and_then(|assignee_id| directory.get(assignee_id).cloned()),
             assigned_to,
@@ -99,6 +100,7 @@ async fn to_views(state: &AppState, kind: ReviewKind, rows: Vec<CommentRow>) -> 
             quoted_text,
             created_at,
             updated_at,
+            via_key,
         })
         .collect()
 }
@@ -162,7 +164,7 @@ pub async fn project_comments(state: &AppState, project_id: &str) -> Result<Vec<
     Ok(to_views(state, kind, rows).await)
 }
 
-pub async fn create_comment(state: &AppState, target: ReviewTarget, user_id: &str, payload: CreateCommentRequest) -> Result<CommentView, ApiError> {
+pub async fn create_comment(state: &AppState, target: ReviewTarget, user_id: &str, via_key: Option<&str>, payload: CreateCommentRequest) -> Result<CommentView, ApiError> {
     if !review_access(state, &target, user_id).await?.role.can_comment() {
         return Err(access::forbidden());
     }
@@ -178,8 +180,8 @@ pub async fn create_comment(state: &AppState, target: ReviewTarget, user_id: &st
 
     let comment_id = Uuid::new_v4().to_string();
     let statement = format!(
-        "INSERT INTO {} (id, {}, user_id, content, parent_id, anchor_start, anchor_end, quoted_text, created_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        "INSERT INTO {} (id, {}, user_id, content, parent_id, anchor_start, anchor_end, quoted_text, created_at, via_key) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         kind.comments_table(),
         kind.target_column()
     );
@@ -193,6 +195,7 @@ pub async fn create_comment(state: &AppState, target: ReviewTarget, user_id: &st
         .bind(payload.anchor_end.filter(|_| !is_reply))
         .bind(quoted_text)
         .bind(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string())
+        .bind(via_key)
         .execute(&state.db)
         .await
         .map_err(internal_error)?;
@@ -297,7 +300,7 @@ pub async fn add_comment(
     Json(payload): Json<CreateCommentRequest>,
 ) -> Result<Json<CommentView>, ApiError> {
     let target = ReviewTarget::Document { document_id };
-    Ok(Json(create_comment(&state, target, &user_id, payload).await?))
+    Ok(Json(create_comment(&state, target, &user_id, None, payload).await?))
 }
 
 pub async fn update_comment(

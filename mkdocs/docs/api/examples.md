@@ -149,6 +149,66 @@ with open("output.png", "wb") as output:
     output.write(response.content)
 ```
 
+## Commenting on a document
+
+Needs a key with the `review` scope.
+
+```python
+import httpx
+
+api = httpx.Client(
+    base_url="https://typst.example.com/v1",
+    headers={"Authorization": "Bearer td_your_api_key_here"},
+)
+
+response = api.post(
+    "/documents/4b8d.../comments",
+    json={"quote": "the results are clear", "content": "Which results?"},
+)
+response.raise_for_status()
+```
+
+## Updating a project file
+
+This script replaces a data file, for example at the end of a CI job. It needs a key with the `read` and `edit` scopes. Limit the key to this one project when you create it.
+
+```python
+import httpx
+
+PROJECT = "/projects/9c1e..."
+DATA_FILE = "data/results.csv"
+
+api = httpx.Client(
+    base_url="https://typst.example.com/v1",
+    headers={"Authorization": "Bearer td_your_api_key_here"},
+)
+
+
+def read(path, **params):
+    response = api.get(path, params=params)
+    response.raise_for_status()
+    return response.json()
+
+
+files = read(PROJECT)["files"]
+file_id = next(file["id"] for file in files if file["path"] == DATA_FILE)
+file_url = f"{PROJECT}/files/{file_id}"
+current = read(file_url, format="json")
+
+with open("results.csv", encoding="utf-8") as results:
+    content = results.read()
+
+response = api.put(f"{file_url}/text", json={"content": content, "base_hash": current["hash"]})
+if response.status_code == 409:
+    raise SystemExit("The file changed in the meantime, run this again.")
+response.raise_for_status()
+
+check = api.post(f"{PROJECT}/check", json={})
+check.raise_for_status()
+result = check.json()
+print("The project compiles." if result["valid"] else result["error"])
+```
+
 ## Handling compile errors
 
 ```python

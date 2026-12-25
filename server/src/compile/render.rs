@@ -4,6 +4,7 @@ use std::time::Instant;
 use crate::compile::compiler::{run_blocking, JobError, ClickTarget, CompileFailure, PageOutput, PagePoint, ProjectInput, TypstCompiler};
 use crate::compile::latex::{self, is_latex_path};
 use crate::compile::latex::preview::{chosen_page_input, pdf_page_count, source_stats, PageChoice};
+use crate::compile::pdf_standards::PdfVariant;
 use crate::compile::tectonic::{compile_to_pdf, LatexError};
 use crate::metrics::{self, Metric};
 
@@ -205,10 +206,17 @@ pub async fn preview(input: ProjectInput) -> Result<Preview, RenderFailure> {
 }
 
 pub async fn pdf(input: ProjectInput) -> Result<Vec<u8>, RenderFailure> {
-    if is_latex(&input) {
-        return latex_pdf(&input).await;
+    pdf_variant(input, PdfVariant::Plain).await
+}
+
+pub async fn pdf_variant(input: ProjectInput, variant: PdfVariant) -> Result<Vec<u8>, RenderFailure> {
+    if !is_latex(&input) {
+        return typst_job(input, move |compiler, input| compiler.export_pdf(input, variant)).await;
     }
-    typst_job(input, |compiler, input| compiler.export_pdf(input)).await
+    if variant != PdfVariant::Plain {
+        return Err(RenderFailure::Unsupported("PDF/A and PDF/UA export are not available for LaTeX documents.".to_string()));
+    }
+    latex_pdf(&input).await
 }
 
 pub async fn png(input: ProjectInput) -> Result<Vec<u8>, RenderFailure> {

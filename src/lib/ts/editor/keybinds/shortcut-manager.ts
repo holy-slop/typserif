@@ -6,9 +6,13 @@ import { KeySequenceTracker, type ActiveBindings } from './key-sequence';
 
 export type ShortcutHandler = (event: KeyboardEvent) => boolean;
 
-/** `within` limits a handler to key events whose target is inside the returned element. */
+/**
+ * `within` limits a handler to key events whose target is inside the returned element. `first` tries the handler before
+ * others for the same key in the same scope, so it can handle the key when it applies and hand it on otherwise.
+ */
 export interface ShortcutScope {
     within?: () => Element | null;
+    first?: boolean;
 }
 
 interface Registration {
@@ -57,6 +61,9 @@ function byPrecedence(a: Registration, b: Registration) {
     const scopeA = a.scope.within ? 0 : 1;
     const scopeB = b.scope.within ? 0 : 1;
     if (scopeA !== scopeB) return scopeA - scopeB;
+    const firstA = a.scope.first ? 0 : 1;
+    const firstB = b.scope.first ? 0 : 1;
+    if (firstA !== firstB) return firstA - firstB;
     const actionA = actionOrder.get(a.id) ?? 0;
     const actionB = actionOrder.get(b.id) ?? 0;
     if (actionA !== actionB) return actionA - actionB;

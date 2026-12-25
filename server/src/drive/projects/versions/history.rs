@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::db::{sql, sql_owned};
 use crate::drive::people::{load_people, PersonSummary};
-use crate::drive::documents::versions::{is_plain_auto_save, split_ids, started_recently, KIND_AUTO};
+use crate::drive::documents::versions::{is_plain_auto_save, split_ids, started_recently, VersionAuthor, KIND_AUTO};
 use crate::AppState;
 
 use super::snapshot::{self, Snapshot};
@@ -22,6 +22,7 @@ pub struct VersionRow {
     pub editor_ids: Option<String>,
     pub entrypoint: String,
     pub fingerprint: String,
+    pub via_key: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -35,17 +36,18 @@ pub struct ProjectVersionView {
     pub kind: String,
     pub label: Option<String>,
     pub entrypoint: String,
+    pub via_key: Option<String>,
 }
 
 pub struct NewProjectVersion<'a> {
     pub project_id: &'a str,
-    pub author_id: &'a str,
+    pub author: VersionAuthor<'a>,
     pub kind: &'a str,
     pub label: Option<&'a str>,
 }
 
 const VERSION_COLUMNS: &str =
-    "SELECT id, project_id, user_id, created_at, updated_at, kind, label, editor_ids, entrypoint, fingerprint FROM project_versions";
+    "SELECT id, project_id, user_id, created_at, updated_at, kind, label, editor_ids, entrypoint, fingerprint, via_key FROM project_versions";
 
 fn timestamp() -> String {
     chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string()
@@ -75,6 +77,7 @@ async fn to_views(state: &AppState, rows: Vec<VersionRow>) -> Vec<ProjectVersion
                 kind: row.kind,
                 label: row.label,
                 entrypoint: row.entrypoint,
+                via_key: row.via_key,
             }
         })
         .collect()
@@ -127,7 +130,7 @@ pub async fn save_version(state: &AppState, version: NewProjectVersion<'_>, snap
     }
 
     let mut editors = crate::drive::activity::take_editors_in_rooms_starting_with(&format!("project:{}:", version.project_id));
-    editors.insert(version.author_id.to_string());
+    editors.insert(version.author.user_id.to_string());
 
     let mut transaction = state.db.begin().await?;
     let version_id = match latest.filter(|latest| can_merge(latest, &version)) {
@@ -140,7 +143,7 @@ pub async fn save_version(state: &AppState, version: NewProjectVersion<'_>, snap
             sqlx::query(sql(
                 "UPDATE project_versions SET user_id = $1, editor_ids = $2, updated_at = $3, entrypoint = $4, fingerprint = $5 WHERE id = $6",
             ))
-            .bind(version.author_id)
+            .bind(version.author.user_id)
             .bind(joined_ids(editors))
             .bind(timestamp())
             .bind(&snapshot.entrypoint)
@@ -153,18 +156,19 @@ pub async fn save_version(state: &AppState, version: NewProjectVersion<'_>, snap
         None => {
             let version_id = Uuid::new_v4().to_string();
             sqlx::query(sql(
-                "INSERT INTO project_versions (id, project_id, user_id, created_at, kind, label, editor_ids, entrypoint, fingerprint) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                "INSERT INTO project_versions (id, project_id, user_id, created_at, kind, label, editor_ids, entrypoint, fingerprint, via_key) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
             ))
             .bind(&version_id)
             .bind(version.project_id)
-            .bind(version.author_id)
+            .bind(version.author.user_id)
             .bind(timestamp())
             .bind(version.kind)
             .bind(version.label)
             .bind(joined_ids(editors))
             .bind(&snapshot.entrypoint)
             .bind(&snapshot.fingerprint)
+            .bind(version.author.via_key)
             .execute(&mut *transaction)
             .await?;
             version_id
@@ -183,7 +187,7 @@ pub async fn save_when_leaving(state: &AppState, project_id: &str, user_id: &str
     }
     let result = match snapshot::capture(state, project_id).await {
         Ok(snapshot) => {
-            let version = NewProjectVersion { project_id, author_id: user_id, kind: KIND_AUTO, label: None };
+            let version = NewProjectVersion { project_id, author: VersionAuthor::person(user_id), kind: KIND_AUTO, label: None };
             save_version(state, version, &snapshot).await.map(|_| ())
         }
         Err(error) => Err(error),

@@ -14,10 +14,10 @@ use crate::AppState;
 type ApiError = (StatusCode, String);
 
 const MAX_TEXT_LENGTH: usize = 20_000;
-const PENDING: &str = "pending";
-const ACCEPTED: &str = "accepted";
-const REJECTED: &str = "rejected";
-const WITHDRAWN: &str = "withdrawn";
+pub const PENDING: &str = "pending";
+pub const ACCEPTED: &str = "accepted";
+pub const REJECTED: &str = "rejected";
+pub const WITHDRAWN: &str = "withdrawn";
 
 #[derive(Serialize)]
 pub struct SuggestionView {
@@ -35,6 +35,7 @@ pub struct SuggestionView {
     pub resolved_by: Option<PersonSummary>,
     pub resolved_at: Option<String>,
     pub created_at: String,
+    pub via_key: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -61,11 +62,11 @@ pub struct SuggestionContent {
     pub replacement_text: String,
 }
 
-type SuggestionRow = (String, String, String, String, String, String, String, Option<String>, String, Option<String>, Option<String>, String);
+type SuggestionRow = (String, String, String, String, String, String, String, Option<String>, String, Option<String>, Option<String>, String, Option<String>);
 
 fn select_suggestions(kind: ReviewKind) -> String {
     format!(
-        "SELECT id, {}, user_id, anchor_start, anchor_end, original_text, replacement_text, note, status, resolved_by, resolved_at, created_at FROM {}",
+        "SELECT id, {}, user_id, anchor_start, anchor_end, original_text, replacement_text, note, status, resolved_by, resolved_at, created_at, via_key FROM {}",
         kind.target_column(),
         kind.suggestions_table()
     )
@@ -84,7 +85,7 @@ async fn to_views(state: &AppState, kind: ReviewKind, rows: Vec<SuggestionRow>) 
     ids.extend(rows.iter().filter_map(|row| row.9.clone()));
     let directory = load_people(state, &ids).await;
     rows.into_iter()
-        .map(|(id, target_id, user_id, anchor_start, anchor_end, original_text, replacement_text, note, status, resolved_by, resolved_at, created_at)| SuggestionView {
+        .map(|(id, target_id, user_id, anchor_start, anchor_end, original_text, replacement_text, note, status, resolved_by, resolved_at, created_at, via_key)| SuggestionView {
             author: directory.get(&user_id).cloned(),
             resolved_by: resolved_by.and_then(|resolver_id| directory.get(&resolver_id).cloned()),
             target: ReviewTarget::new(kind, target_id),
@@ -98,11 +99,12 @@ async fn to_views(state: &AppState, kind: ReviewKind, rows: Vec<SuggestionRow>) 
             status,
             resolved_at,
             created_at,
+            via_key,
         })
         .collect()
 }
 
-async fn load_suggestion(state: &AppState, kind: ReviewKind, suggestion_id: &str) -> Result<SuggestionView, ApiError> {
+pub async fn load_suggestion(state: &AppState, kind: ReviewKind, suggestion_id: &str) -> Result<SuggestionView, ApiError> {
     let row = sqlx::query_as::<_, SuggestionRow>(sql_owned(format!("{} WHERE id = $1", select_suggestions(kind))))
         .bind(suggestion_id)
         .fetch_optional(&state.db)
@@ -144,7 +146,7 @@ fn validate_texts(original_text: &str, replacement_text: &str) -> Result<(), Api
     Ok(())
 }
 
-pub async fn create_suggestion_for(state: &AppState, target: ReviewTarget, user_id: &str, payload: CreateSuggestionRequest) -> Result<SuggestionView, ApiError> {
+pub async fn create_suggestion_for(state: &AppState, target: ReviewTarget, user_id: &str, via_key: Option<&str>, payload: CreateSuggestionRequest) -> Result<SuggestionView, ApiError> {
     if !review_access(state, &target, user_id).await?.role.can_suggest() {
         return Err((StatusCode::FORBIDDEN, "You cannot suggest changes here".to_string()));
     }
@@ -154,8 +156,8 @@ pub async fn create_suggestion_for(state: &AppState, target: ReviewTarget, user_
     let suggestion_id = Uuid::new_v4().to_string();
     let note = payload.note.map(|note| note.trim().to_string()).filter(|note| !note.is_empty());
     let statement = format!(
-        "INSERT INTO {} (id, {}, user_id, anchor_start, anchor_end, original_text, replacement_text, note, status, created_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "INSERT INTO {} (id, {}, user_id, anchor_start, anchor_end, original_text, replacement_text, note, status, created_at, via_key) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         kind.suggestions_table(),
         kind.target_column()
     );
@@ -170,6 +172,7 @@ pub async fn create_suggestion_for(state: &AppState, target: ReviewTarget, user_
         .bind(note)
         .bind(PENDING)
         .bind(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string())
+        .bind(via_key)
         .execute(&state.db)
         .await
         .map_err(internal_error)?;
@@ -236,6 +239,21 @@ async fn set_status(state: &AppState, kind: ReviewKind, suggestion_id: &str, use
     Err(if latest.status == PENDING { changed_since_loaded() } else { already_handled() })
 }
 
+pub async fn reopen(state: &AppState, kind: ReviewKind, suggestion_id: &str) -> Result<(), ApiError> {
+    let statement = format!(
+        "UPDATE {} SET status = $1, resolved_by = NULL, resolved_at = NULL WHERE id = $2 AND status = $3",
+        kind.suggestions_table()
+    );
+    sqlx::query(sql_owned(statement))
+        .bind(PENDING)
+        .bind(suggestion_id)
+        .bind(ACCEPTED)
+        .execute(&state.db)
+        .await
+        .map_err(internal_error)?;
+    Ok(())
+}
+
 pub async fn change_suggestion(state: &AppState, kind: ReviewKind, suggestion_id: &str, user_id: &str, payload: UpdateSuggestionRequest) -> Result<SuggestionView, ApiError> {
     let suggestion = load_suggestion(state, kind, suggestion_id).await?;
     let review = review_access(state, &suggestion.target, user_id).await?;
@@ -287,7 +305,7 @@ pub async fn create_suggestion(
     Json(payload): Json<CreateSuggestionRequest>,
 ) -> Result<Json<SuggestionView>, ApiError> {
     let target = ReviewTarget::Document { document_id };
-    Ok(Json(create_suggestion_for(&state, target, &user_id, payload).await?))
+    Ok(Json(create_suggestion_for(&state, target, &user_id, None, payload).await?))
 }
 
 pub async fn update_suggestion(

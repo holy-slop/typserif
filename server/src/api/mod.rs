@@ -1,11 +1,25 @@
+pub mod access;
 pub mod authentication;
+pub mod connect_codes;
 pub mod errors;
+pub mod git;
+pub mod key_items;
 pub mod keys;
 pub mod latex;
 pub mod limits;
 pub mod models;
+pub mod new_key;
 pub mod options;
+pub mod overrides;
+pub mod permissions;
 pub mod read;
 pub mod render;
+pub mod request_tracking;
+pub mod review;
+#[cfg(test)]
+mod tests;
+pub mod text;
 pub mod typst;
+pub mod usage;
 pub mod usage_buffer;
+pub mod write;

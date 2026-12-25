@@ -9,7 +9,7 @@ use crate::{
     db::sql,
     desktop::devices::{notify_devices, DeviceEvent},
     drive::{projects::paths::clean_project_path, projects::editable_project},
-    drive::models::ProjectEntrypoint,
+    drive::models::{Project, ProjectEntrypoint},
     AppState,
 };
 
@@ -27,7 +27,12 @@ pub async fn set_project_entrypoint(
 ) -> Result<Json<ProjectEntrypoint>, ApiError> {
     let user_id_opt = jar.get("session_user_id").map(|c| c.value().to_string());
     let project = editable_project(&state, &id, &user_id_opt).await?;
-    let entrypoint = clean_project_path(&payload.entrypoint)?;
+    let entrypoint = change_entrypoint(&state, &project, &payload.entrypoint, user_id_opt.as_deref()).await?;
+    Ok(Json(ProjectEntrypoint { entrypoint }))
+}
+
+pub async fn change_entrypoint(state: &AppState, project: &Project, path: &str, user_id: Option<&str>) -> Result<String, ApiError> {
+    let entrypoint = clean_project_path(path)?;
 
     let lower = entrypoint.to_lowercase();
     if !lower.ends_with(".typ") && !lower.ends_with(".tex") {
@@ -36,7 +41,7 @@ pub async fn set_project_entrypoint(
     crate::compile::latex::policy::check_entrypoint(&entrypoint)?;
 
     let exists = sqlx::query_as::<_, (String,)>(sql("SELECT id FROM project_files WHERE project_id = $1 AND path = $2"))
-        .bind(&id)
+        .bind(&project.id)
         .bind(&entrypoint)
         .fetch_optional(&state.db)
         .await
@@ -49,12 +54,12 @@ pub async fn set_project_entrypoint(
     sqlx::query(sql("UPDATE projects SET entrypoint = $1, updated_at = $2 WHERE id = $3"))
         .bind(&entrypoint)
         .bind(crate::db::timestamp_now())
-        .bind(&id)
+        .bind(&project.id)
         .execute(&state.db)
         .await
         .map_err(internal_error)?;
 
-    notify_devices(&state, &project.owner_id, DeviceEvent::project(&id)).await;
-    crate::drive::activity::mark_project_edited(&state, &id, user_id_opt.as_deref()).await;
-    Ok(Json(ProjectEntrypoint { entrypoint }))
+    notify_devices(state, &project.owner_id, DeviceEvent::project(&project.id)).await;
+    crate::drive::activity::mark_project_edited(state, &project.id, user_id).await;
+    Ok(entrypoint)
 }

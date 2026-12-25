@@ -1,9 +1,14 @@
+mod author;
 mod history;
 mod merge;
+pub mod pages;
+mod restore;
 pub mod retention;
 
+pub use author::VersionAuthor;
 pub use history::{current_text, find_version, list_versions, save_when_leaving, split_ids, VersionView, KIND_AUTO, KIND_MANUAL, KIND_RESTORE};
 pub use merge::{is_plain_auto_save, started_recently};
+pub use restore::restore;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -12,7 +17,6 @@ use crate::accounts::signed_in::SignedInUser;
 use serde::{Deserialize, Serialize};
 
 use crate::db::sql;
-use crate::realtime::live_documents;
 use crate::sharing::access;
 use crate::AppState;
 use history::{save_version, NewVersion};
@@ -70,19 +74,23 @@ pub async fn create_version(
     Json(payload): Json<SaveVersionRequest>,
 ) -> Result<Json<SaveVersionResponse>, ApiError> {
     require_editor(&state, &document_id, &user_id).await?;
-    let content = history::current_snapshot(&state, &document_id)
+    Ok(Json(save_manual_version(&state, &document_id, VersionAuthor::person(&user_id), payload.label).await?))
+}
+
+pub async fn save_manual_version(state: &AppState, document_id: &str, author: VersionAuthor<'_>, label: Option<String>) -> Result<SaveVersionResponse, ApiError> {
+    let content = history::current_snapshot(state, document_id)
         .await
         .ok_or((StatusCode::NOT_FOUND, "Document not found".to_string()))?;
 
-    let label = clean_label(payload.label);
-    let new_version = NewVersion { document_id: &document_id, author_id: &user_id, content: &content, kind: KIND_MANUAL, label: label.as_deref() };
-    let created_id = save_version(&state, new_version).await.map_err(internal_error)?;
+    let label = clean_label(label);
+    let new_version = NewVersion { document_id, author, content: &content, kind: KIND_MANUAL, label: label.as_deref() };
+    let created_id = save_version(state, new_version).await.map_err(internal_error)?;
 
     let version = match &created_id {
-        Some(version_id) => find_version(&state, &document_id, version_id).await.map_err(internal_error)?,
+        Some(version_id) => find_version(state, document_id, version_id).await.map_err(internal_error)?,
         None => None,
     };
-    Ok(Json(SaveVersionResponse { created: created_id.is_some(), version }))
+    Ok(SaveVersionResponse { created: created_id.is_some(), version })
 }
 
 pub async fn rename_version(
@@ -111,36 +119,6 @@ pub async fn restore_version(
     SignedInUser(user_id): SignedInUser,
 ) -> Result<StatusCode, ApiError> {
     require_editor(&state, &document_id, &user_id).await?;
-    let version = find_version(&state, &document_id, &version_id)
-        .await
-        .map_err(internal_error)?
-        .ok_or((StatusCode::NOT_FOUND, "Version not found".to_string()))?;
-
-    if let Some(current) = history::current_snapshot(&state, &document_id).await {
-        let backup = NewVersion { document_id: &document_id, author_id: &user_id, content: &current, kind: KIND_AUTO, label: Some("Before restoring an older version") };
-        save_version(&state, backup).await.map_err(internal_error)?;
-    }
-
-    let restored_content = if history::is_drawing(&state, &document_id).await {
-        crate::drive::drawings::restore(&state, &document_id, &version.content)
-            .await
-            .map_err(|message| (StatusCode::BAD_REQUEST, message))?
-    } else {
-        let stored = crate::drive::documents::stored_content(&state, &document_id).await;
-        let room = live_documents::document_room(&document_id);
-        live_documents::store_text(&state, &room, stored.as_deref(), &version.content).await
-    };
-    sqlx::query(sql("UPDATE documents SET content = $1, updated_at = $2 WHERE id = $3"))
-        .bind(restored_content)
-        .bind(crate::db::timestamp_now())
-        .bind(&document_id)
-        .execute(&state.db)
-        .await
-        .map_err(internal_error)?;
-    crate::drive::activity::mark_document_edited(&state, &document_id, Some(&user_id)).await;
-
-    let restored_label = format!("Restored from {}", version.created_at.get(..16).unwrap_or(&version.created_at));
-    let restored = NewVersion { document_id: &document_id, author_id: &user_id, content: &version.content, kind: KIND_RESTORE, label: Some(&restored_label) };
-    save_version(&state, restored).await.map_err(internal_error)?;
+    restore(&state, &document_id, &version_id, VersionAuthor::person(&user_id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }

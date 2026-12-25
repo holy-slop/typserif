@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use tokio::sync::{broadcast, Mutex, RwLock};
 
 use desktop::devices::{DeviceEvent, DevicePresence};
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 mod accounts;
 mod admin;
@@ -22,6 +21,7 @@ mod fonts;
 mod git;
 mod http;
 mod integrations;
+mod logging;
 mod metrics;
 mod notifications;
 mod packages;
@@ -58,6 +58,28 @@ pub struct AppState {
     pub themes: Arc<RwLock<themes::cache::ThemeCache>>,
 }
 
+impl AppState {
+    pub fn new(db: AnyPool, key: Key) -> Self {
+        let cluster = Arc::new(cluster::Cluster::from_environment());
+        Self {
+            live_rooms: Arc::new(Mutex::new(HashMap::new())),
+            db,
+            key,
+            rate_limiter: Arc::new(Mutex::new(HashMap::new())),
+            device_presence: Arc::new(Mutex::new(HashMap::new())),
+            device_events: Arc::new(Mutex::new(HashMap::new())),
+            live_sessions: Arc::new(Mutex::new(HashMap::new())),
+            live_documents: Arc::new(Mutex::new(HashMap::new())),
+            cluster: cluster.clone(),
+            file_storage: Arc::new(file_storage::FileStorage::from_environment()),
+            login_guard: Arc::new(accounts::login_guard::LoginGuard::shared_through(cluster)),
+            mailer: Arc::new(email::Mailer::from_environment()),
+            sso: Arc::new(accounts::sso::SsoRegistry::from_environment()),
+            themes: Arc::new(RwLock::new(themes::cache::ThemeCache::default())),
+        }
+    }
+}
+
 impl axum::extract::FromRef<AppState> for Key {
     fn from_ref(state: &AppState) -> Self {
         state.key.clone()
@@ -73,15 +95,7 @@ fn install_crypto_provider() {
 async fn main() {
     dotenvy::dotenv().ok();
 
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "server=debug,tower_http=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
-    tracing::info!("Starting Typserif Server");
+    logging::start();
     install_crypto_provider();
 
     let db = db::init_db().await;
@@ -105,23 +119,7 @@ async fn main() {
         }
     };
 
-    let cluster = Arc::new(cluster::Cluster::from_environment());
-    let state = AppState {
-        live_rooms: Arc::new(Mutex::new(HashMap::new())),
-        db,
-        key,
-        rate_limiter: Arc::new(Mutex::new(HashMap::new())),
-        device_presence: Arc::new(Mutex::new(HashMap::new())),
-        device_events: Arc::new(Mutex::new(HashMap::new())),
-        live_sessions: Arc::new(Mutex::new(HashMap::new())),
-        live_documents: Arc::new(Mutex::new(HashMap::new())),
-        cluster: cluster.clone(),
-        file_storage: Arc::new(file_storage::FileStorage::from_environment()),
-        login_guard: Arc::new(accounts::login_guard::LoginGuard::shared_through(cluster)),
-        mailer: Arc::new(email::Mailer::from_environment()),
-        sso: Arc::new(accounts::sso::SsoRegistry::from_environment()),
-        themes: Arc::new(RwLock::new(themes::cache::ThemeCache::default())),
-    };
+    let state = AppState::new(db, key);
 
     accounts::two_factor::reset_from_environment(&state).await;
     accounts::two_factor::secrets::reseal_legacy_secrets(&state).await;
@@ -139,6 +137,7 @@ async fn main() {
     metrics::start();
     api::usage_buffer::spawn(state.clone());
     compile::warm_up::spawn_start_up_warm_up(state.clone());
+    compile::light_thumbnails::spawn_cleanup(state.clone());
     compile::latex::policy::reload(&state).await;
     compile::lsp::policy::reload(&state).await;
     compile::live::policy::reload(&state).await;
@@ -150,7 +149,10 @@ async fn main() {
 
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
     let (listener, addr) = bind_listener(&port).await;
-    tracing::info!("Server listening on http://{}", addr);
+    match http::site_url::public_url() {
+        Some(address) => tracing::info!("Ready at {address} (listening on {addr})"),
+        None => tracing::info!("Ready, listening on http://{addr}"),
+    }
     axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
         .await
         .unwrap();

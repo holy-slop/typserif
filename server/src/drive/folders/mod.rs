@@ -1,4 +1,5 @@
 pub mod colors;
+pub mod path;
 
 use axum::{
     extract::{Path, State, Query},

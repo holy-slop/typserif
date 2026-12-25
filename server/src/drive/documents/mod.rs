@@ -1,4 +1,5 @@
 pub mod assets;
+pub mod thumbnails;
 pub mod versions;
 
 use axum::{
@@ -17,9 +18,9 @@ use crate::{
 };
 use crate::db::sql;
 
-const DOCUMENT_BY_ID: &str = "SELECT id, owner_id, folder_id, title, thumbnail_svg, public_role, created_at, updated_at, language FROM documents WHERE id = $1";
-const OWNED_DOCUMENT: &str = "SELECT id, owner_id, folder_id, title, thumbnail_svg, public_role, created_at, updated_at, language FROM documents WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL";
-const LIVE_DOCUMENT: &str = "SELECT id, owner_id, folder_id, title, thumbnail_svg, public_role, created_at, updated_at, language FROM documents WHERE id = $1 AND deleted_at IS NULL";
+const DOCUMENT_BY_ID: &str = "SELECT id, owner_id, folder_id, title, CAST(CASE WHEN thumbnail_svg IS NULL THEN 0 ELSE 1 END AS BIGINT) AS has_thumbnail, public_role, created_at, updated_at, language FROM documents WHERE id = $1";
+const OWNED_DOCUMENT: &str = "SELECT id, owner_id, folder_id, title, CAST(CASE WHEN thumbnail_svg IS NULL THEN 0 ELSE 1 END AS BIGINT) AS has_thumbnail, public_role, created_at, updated_at, language FROM documents WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL";
+const LIVE_DOCUMENT: &str = "SELECT id, owner_id, folder_id, title, CAST(CASE WHEN thumbnail_svg IS NULL THEN 0 ELSE 1 END AS BIGINT) AS has_thumbnail, public_role, created_at, updated_at, language FROM documents WHERE id = $1 AND deleted_at IS NULL";
 
 pub async fn stored_content(state: &AppState, document_id: &str) -> Option<Vec<u8>> {
     sqlx::query_as::<_, (Option<Vec<u8>>,)>(sql("SELECT content FROM documents WHERE id = $1"))
@@ -48,7 +49,7 @@ pub async fn list_shared_documents(
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
 
     let docs = sqlx::query_as::<_, Document>(
-        sql("SELECT d.id, d.owner_id, d.folder_id, d.title, d.thumbnail_svg, \
+        sql("SELECT d.id, d.owner_id, d.folder_id, d.title, CAST(CASE WHEN d.thumbnail_svg IS NULL THEN 0 ELSE 1 END AS BIGINT) AS has_thumbnail, \
          d.public_role, d.created_at, d.updated_at, d.language, c.role as effective_role \
          FROM documents d \
          INNER JOIN collaborators c ON c.document_id = d.id AND c.user_id = $1 \
@@ -73,7 +74,7 @@ pub async fn list_documents(
     let docs = if let Some(folder_id) = query.folder_id {
         crate::sharing::access::require_folder_access(&state, &folder_id, &user_id).await?;
         sqlx::query_as::<_, Document>(
-            sql("SELECT id, owner_id, folder_id, title, thumbnail_svg, public_role, created_at, updated_at, language, CAST(COALESCE(LENGTH(content), 0) AS BIGINT) AS size_bytes FROM documents WHERE folder_id = $1 AND owner_id = (SELECT f.owner_id FROM folders f WHERE f.id = $2) AND deleted_at IS NULL ORDER BY updated_at DESC")
+            sql("SELECT id, owner_id, folder_id, title, CAST(CASE WHEN thumbnail_svg IS NULL THEN 0 ELSE 1 END AS BIGINT) AS has_thumbnail, public_role, created_at, updated_at, language, CAST(COALESCE(LENGTH(content), 0) AS BIGINT) AS size_bytes FROM documents WHERE folder_id = $1 AND owner_id = (SELECT f.owner_id FROM folders f WHERE f.id = $2) AND deleted_at IS NULL ORDER BY updated_at DESC")
         )
         .bind(&folder_id)
         .bind(&folder_id)
@@ -82,7 +83,7 @@ pub async fn list_documents(
         .map_err(crate::http::server_errors::hidden)?
     } else {
         sqlx::query_as::<_, Document>(
-            sql("SELECT id, owner_id, folder_id, title, thumbnail_svg, public_role, created_at, updated_at, language, CAST(COALESCE(LENGTH(content), 0) AS BIGINT) AS size_bytes FROM documents WHERE owner_id = $1 AND folder_id IS NULL AND deleted_at IS NULL ORDER BY updated_at DESC")
+            sql("SELECT id, owner_id, folder_id, title, CAST(CASE WHEN thumbnail_svg IS NULL THEN 0 ELSE 1 END AS BIGINT) AS has_thumbnail, public_role, created_at, updated_at, language, CAST(COALESCE(LENGTH(content), 0) AS BIGINT) AS size_bytes FROM documents WHERE owner_id = $1 AND folder_id IS NULL AND deleted_at IS NULL ORDER BY updated_at DESC")
         )
         .bind(&user_id)
         .fetch_all(&state.db)

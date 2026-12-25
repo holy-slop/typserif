@@ -2,6 +2,7 @@
     import { onMount } from 'svelte';
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
     import { goto } from '$app/navigation';
+    import { activeTeamStore } from '#lib/ts/account/workspace';
     import { primaryButtonClass, secondaryButtonClass } from '#lib/ts/ui/settings';
     import SettingsCard from '#lib/components/settings/SettingsCard.svelte';
     import SettingsRow from '#lib/components/settings/SettingsRow.svelte';
@@ -37,6 +38,11 @@
         emptying = false;
     }
 
+    function openTrash() {
+        activeTeamStore.set(null);
+        goto('/trash');
+    }
+
     onMount(load);
 </script>
 
@@ -52,7 +58,7 @@
                 ? `Items are deleted for good ${listing.retention_days} ${listing.retention_days === 1 ? 'day' : 'days'} after you delete them.`
                 : 'The trash is turned off on this server, so deleted items are removed straight away.'}
         >
-            <button onclick={() => goto('/trash')} class={secondaryButtonClass}>
+            <button onclick={openTrash} class={secondaryButtonClass}>
                 <Icon icon="mdi:trash-can-outline" class="text-base" /> Open trash
             </button>
             <button onclick={() => (confirmingEmpty = true)} disabled={count === 0 || emptying} class={primaryButtonClass}>

@@ -16,7 +16,9 @@ const MAX_LIMIT: usize = 24;
 
 #[derive(Deserialize)]
 pub struct RecentQuery {
-    limit: Option<usize>,
+    pub limit: Option<usize>,
+    #[serde(default)]
+    pub include_files: bool,
 }
 
 #[derive(Serialize)]
@@ -25,6 +27,9 @@ pub struct RecentItem {
     pub id: String,
     pub name: String,
     pub language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mime_type: Option<String>,
+    pub owner_id: String,
     pub opened_at: String,
 }
 
@@ -38,8 +43,8 @@ pub async fn record_opened(
     Path((kind, item_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let kind = ItemKind::parse(&kind)?;
-    if !matches!(kind, ItemKind::Document | ItemKind::Project) {
-        return Err((StatusCode::BAD_REQUEST, "Only documents and projects are remembered".to_string()));
+    if kind == ItemKind::Folder {
+        return Err((StatusCode::BAD_REQUEST, "Folders are not remembered".to_string()));
     }
     require_open(&state, kind, &item_id, &user_id).await?;
     sqlx::query(sql("DELETE FROM recent_items WHERE user_id = $1 AND item_kind = $2 AND item_id = $3"))
@@ -80,19 +85,24 @@ async fn trim_history(state: &AppState, user_id: &str) {
     }
 }
 
-async fn describe(state: &AppState, kind: ItemKind, item_id: &str) -> Option<(String, Option<String>)> {
-    let statement = match kind {
-        ItemKind::Document => "SELECT title, language FROM documents WHERE id = $1 AND deleted_at IS NULL",
-        ItemKind::Project => "SELECT name, NULL FROM projects WHERE id = $1 AND deleted_at IS NULL",
-        _ => return None,
-    };
-    sqlx::query_as::<_, (String, Option<String>)>(sql(statement))
-        .bind(item_id)
-        .fetch_optional(&state.db)
-        .await
-        .ok()
-        .flatten()
+#[derive(sqlx::FromRow)]
+struct RecentRow {
+    item_kind: String,
+    item_id: String,
+    opened_at: String,
+    name: String,
+    language: Option<String>,
+    mime_type: Option<String>,
+    owner_id: String,
 }
+
+const RECENT_ROWS: &str = "SELECT r.item_kind, r.item_id, r.opened_at, COALESCE(d.title, p.name, f.name) AS name, \
+     d.language, f.mime_type, COALESCE(d.owner_id, p.owner_id, f.owner_id) AS owner_id \
+     FROM recent_items r \
+     LEFT JOIN documents d ON r.item_kind = 'document' AND d.id = r.item_id AND d.deleted_at IS NULL \
+     LEFT JOIN projects p ON r.item_kind = 'project' AND p.id = r.item_id AND p.deleted_at IS NULL \
+     LEFT JOIN files f ON r.item_kind = 'file' AND f.id = r.item_id AND f.deleted_at IS NULL \
+     WHERE r.user_id = $1 AND COALESCE(d.id, p.id, f.id) IS NOT NULL ORDER BY r.opened_at DESC";
 
 pub async fn list_recent(
     State(state): State<AppState>,
@@ -100,26 +110,33 @@ pub async fn list_recent(
     Query(query): Query<RecentQuery>,
 ) -> Result<Json<Vec<RecentItem>>, ApiError> {
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
-    let rows = sqlx::query_as::<_, (String, String, String)>(sql(
-        "SELECT item_kind, item_id, opened_at FROM recent_items WHERE user_id = $1 ORDER BY opened_at DESC",
-    ))
-    .bind(&user_id)
-    .fetch_all(&state.db)
-    .await
-    .map_err(internal_error)?;
+    let rows = sqlx::query_as::<_, RecentRow>(sql(RECENT_ROWS))
+        .bind(&user_id)
+        .fetch_all(&state.db)
+        .await
+        .map_err(internal_error)?;
 
     let mut items = Vec::new();
-    for (kind, item_id, opened_at) in rows {
+    for row in rows {
         if items.len() >= limit {
             break;
         }
-        let Ok(kind) = ItemKind::parse(&kind) else { continue };
-        if !can_open(&state, kind, &item_id, &user_id).await {
+        let Ok(kind) = ItemKind::parse(&row.item_kind) else { continue };
+        if kind == ItemKind::File && !query.include_files {
             continue;
         }
-        if let Some((name, language)) = describe(&state, kind, &item_id).await {
-            items.push(RecentItem { kind: kind.as_str(), id: item_id, name, language, opened_at });
+        if row.owner_id != user_id && !can_open(&state, kind, &row.item_id, &user_id).await {
+            continue;
         }
+        items.push(RecentItem {
+            kind: kind.as_str(),
+            id: row.item_id,
+            name: row.name,
+            language: row.language,
+            mime_type: row.mime_type,
+            owner_id: row.owner_id,
+            opened_at: row.opened_at,
+        });
     }
     Ok(Json(items))
 }

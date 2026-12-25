@@ -43,12 +43,12 @@ Every team also has a shared reference library on the **References** page, see [
 
 **Members** lists everyone in the team. Larger teams get a search box.
 
-- **Invite** someone by name or email and choose a role. Suggestions work as in [Sharing with people](sharing.md#sharing-with-people). If email is set up, they get a message with a link.
+- **Invite** someone by name or email and choose a role. Suggestions work as in [Sharing with people](sharing.md#sharing-with-people). If email is set up, they get a message with a link. You can invite up to 100 people an hour, counting people you share items with.
 - **Change** someone's role or **remove** them.
 - **Make owner** hands the team to another member. You stay on as an admin.
 
 The last tab is **Delete** for the owner and **Leave** for everyone else. Deleting removes the team and everything in its drive, skips the trash, and asks you to type the team's name first. The owner has to hand the team to someone else before leaving.
 
-Items deleted from a team's drive go to the team's own [trash](drive.md#trash), shown while you are working in the team.
+Items deleted from a team's drive go to the team's own [trash](drive.md#trash). Choose the team at the top of the Trash page to see it.
 
 If the owner's account is deleted, the team passes to an admin, then a member, then a viewer.

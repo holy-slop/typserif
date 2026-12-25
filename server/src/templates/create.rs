@@ -15,7 +15,7 @@ use crate::compile::latex::TYPST_LANGUAGE;
 use crate::db::sql;
 use crate::drive::projects::{encode_text_blob, is_text_path};
 use crate::packages::imports::PackageImport;
-use crate::sharing::access::owner_for_new_item;
+use crate::sharing::access::{owner_for_new_item, require_owned_folder};
 use crate::AppState;
 
 const MAX_TITLE_LENGTH: usize = 200;
@@ -206,13 +206,20 @@ pub async fn create_from_template(
     Json(payload): Json<CreateFromTemplateRequest>,
 ) -> Result<Json<CreatedItem>, ApiError> {
     let owner_id = owner_for_new_item(&state, &payload.folder_id, &user_id).await?;
+    Ok(Json(create_item(&state, &owner_id, &user_id, payload).await?))
+}
+
+/// Creates the item for `owner_id` from a template that `actor_id` can see; the two differ when a folder share lets the
+/// actor create in someone else's folder.
+pub async fn create_item(state: &AppState, owner_id: &str, actor_id: &str, payload: CreateFromTemplateRequest) -> Result<CreatedItem, ApiError> {
+    require_owned_folder(state, &payload.folder_id, owner_id).await?;
 
     let title: String = payload.title.trim().chars().take(MAX_TITLE_LENGTH).collect();
     if title.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "Give the new document a name".to_string()));
     }
 
-    let (template, mut files) = load_template(&state, &user_id, payload.namespace.as_deref(), &payload.name, &payload.version).await?;
+    let (template, mut files) = load_template(state, actor_id, payload.namespace.as_deref(), &payload.name, &payload.version).await?;
     let kind = payload.kind.unwrap_or_else(|| default_kind(&files, &template));
     if kind == CreatedKind::Document {
         let index = document_file(&files, &template).ok_or((
@@ -225,17 +232,17 @@ pub async fn create_from_template(
     let authors: Vec<TemplateAuthor> = payload.authors.into_iter().take(MAX_AUTHORS).collect();
     let authors_filled = (!authors.is_empty()).then(|| fill_entrypoint_authors(&mut files, &template.entrypoint, &authors));
     let total_bytes: i64 = files.iter().map(|file| file.data.len() as i64).sum();
-    crate::accounts::storage::ensure_room(&state, &owner_id, total_bytes).await?;
+    crate::accounts::storage::ensure_room(state, owner_id, total_bytes).await?;
 
     let created = match kind {
         CreatedKind::Document => {
-            let id = create_document(&state, &owner_id, &payload.folder_id, &title, &files[0]).await?;
+            let id = create_document(state, owner_id, &payload.folder_id, &title, &files[0]).await?;
             CreatedItem { kind: "document", id, authors_filled }
         }
         CreatedKind::Project => {
-            let id = create_project(&state, &owner_id, &payload.folder_id, &title, &template, files).await?;
+            let id = create_project(state, owner_id, &payload.folder_id, &title, &template, files).await?;
             CreatedItem { kind: "project", id, authors_filled }
         }
     };
-    Ok(Json(created))
+    Ok(created)
 }

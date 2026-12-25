@@ -4,7 +4,10 @@ use futures_util::StreamExt;
 use object_store::aws::AmazonS3Builder;
 use object_store::path::Path as ObjectPath;
 use object_store::{ObjectStore, PutPayload};
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
+
+use super::checked_connector::CheckedConnector;
 
 pub const FILE_PREFIX: &str = "typserif-backup-";
 const WEBDAV_TIMEOUT: Duration = Duration::from_secs(300);
@@ -23,15 +26,16 @@ pub struct Credentials {
 }
 
 fn host_and_port(url: &str) -> Result<String, String> {
-    let without_scheme = url.split_once("://").map(|(_, rest)| rest).ok_or("The address must start with https://")?;
-    let authority = without_scheme.split('/').next().unwrap_or_default();
-    let authority = authority.rsplit_once('@').map(|(_, host)| host).unwrap_or(authority);
-    if authority.is_empty() {
-        return Err("The address has no server name".to_string());
+    let parsed = Url::parse(url).map_err(|_| "Enter a full address that starts with https://".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("The address must start with https://".to_string());
     }
-    let default_port = if url.starts_with("https://") { 443 } else { 80 };
-    let has_port = authority.rsplit_once(':').is_some_and(|(_, port)| port.chars().all(|character| character.is_ascii_digit()));
-    Ok(if has_port { authority.to_string() } else { format!("{authority}:{default_port}") })
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err("The address cannot contain ? or #".to_string());
+    }
+    let host = parsed.host_str().ok_or("The address has no server name")?;
+    let port = parsed.port_or_known_default().ok_or("The address has no port")?;
+    Ok(format!("{host}:{port}"))
 }
 
 pub fn check_public(url: &str) -> Result<(), String> {
@@ -41,6 +45,7 @@ pub fn check_public(url: &str) -> Result<(), String> {
 fn s3_store(location: &S3Location, credentials: &Credentials) -> Result<impl ObjectStore, String> {
     check_public(&location.endpoint)?;
     AmazonS3Builder::new()
+        .with_http_connector(CheckedConnector)
         .with_endpoint(location.endpoint.trim_end_matches('/'))
         .with_allow_http(location.endpoint.starts_with("http://"))
         .with_bucket_name(&location.bucket)
@@ -149,6 +154,15 @@ mod tests {
     fn finds_the_host_to_check() {
         assert_eq!(host_and_port("https://cloud.example.com/remote.php/dav").unwrap(), "cloud.example.com:443");
         assert_eq!(host_and_port("http://user@10.0.0.1:8080/x").unwrap(), "10.0.0.1:8080");
+        assert_eq!(host_and_port("http://[::1]/x").unwrap(), "[::1]:80");
         assert!(host_and_port("cloud.example.com").is_err());
+        assert!(host_and_port("ftp://cloud.example.com").is_err());
+    }
+
+    #[test]
+    fn a_disguised_host_is_refused() {
+        assert!(host_and_port("http://10.0.0.1#@8.8.8.8/").is_err());
+        assert!(host_and_port("http://10.0.0.1?@8.8.8.8/").is_err());
+        assert_eq!(host_and_port("http://10.0.0.1\\@8.8.8.8/").unwrap(), "10.0.0.1:80");
     }
 }

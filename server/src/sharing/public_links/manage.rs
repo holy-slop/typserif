@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::policy::{load_policy, PublicLinkPolicy};
 use super::{cache, clean_slug, internal_error, link_for_item, links_for_owner, suggested_slug, ApiError, Format, LinkKind, PublicLinkView};
+use crate::accounts::signed_in::{ActingAccount, SignedInUser};
 use crate::db::sql;
 use crate::sharing::access::{self, AccessRole};
 use crate::AppState;
@@ -88,8 +89,7 @@ async fn item_access(state: &AppState, kind: LinkKind, item_id: &str, user_id: &
     }
 }
 
-async fn owned_item(state: &AppState, jar: &SignedCookieJar, kind: &str, item_id: &str) -> Result<(LinkKind, ItemAccess), ApiError> {
-    let user_id = session_user(jar).ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
+async fn owned_item(state: &AppState, user_id: String, kind: &str, item_id: &str) -> Result<(LinkKind, ItemAccess), ApiError> {
     let kind = LinkKind::parse(kind)?;
     let item = item_access(state, kind, item_id, &Some(user_id)).await?;
     if !item.is_owner {
@@ -142,10 +142,10 @@ async fn insert_link(state: &AppState, kind: LinkKind, item_id: &str, slug: &str
 pub async fn save_item_link(
     State(state): State<AppState>,
     Path((kind, item_id)): Path<(String, String)>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Json(payload): Json<SavePublicLinkRequest>,
 ) -> Result<Json<PublicLinkView>, ApiError> {
-    let (kind, item) = owned_item(&state, &jar, &kind, &item_id).await?;
+    let (kind, item) = owned_item(&state, user_id, &kind, &item_id).await?;
     let policy = load_policy(&state).await;
     policy.check_enabled()?;
     let slug = clean_slug(&payload.slug)?;
@@ -200,9 +200,9 @@ pub async fn save_item_link(
 pub async fn delete_item_link(
     State(state): State<AppState>,
     Path((kind, item_id)): Path<(String, String)>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
 ) -> Result<StatusCode, ApiError> {
-    let (kind, _) = owned_item(&state, &jar, &kind, &item_id).await?;
+    let (kind, _) = owned_item(&state, user_id, &kind, &item_id).await?;
     if let Some(link) = link_for_item(&state, kind, &item_id).await? {
         sqlx::query(sql("DELETE FROM public_links WHERE id = $1"))
             .bind(&link.id)
@@ -214,7 +214,6 @@ pub async fn delete_item_link(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn list_own_links(State(state): State<AppState>, jar: SignedCookieJar) -> Result<Json<OwnPublicLinks>, ApiError> {
-    let user_id = session_user(&jar).ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
+pub async fn list_own_links(State(state): State<AppState>, ActingAccount(user_id): ActingAccount) -> Result<Json<OwnPublicLinks>, ApiError> {
     Ok(Json(OwnPublicLinks { policy: load_policy(&state).await, links: links_for_owner(&state, &user_id).await? }))
 }

@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 
-use super::ClusterEvent;
+use super::incoming::Incoming;
+use super::{recovery, ClusterEvent};
 use crate::accounts::login_guard::LockoutRules;
 use crate::desktop::devices;
-use crate::realtime::relay;
 use crate::sharing::access::{self, Resource};
 use crate::AppState;
 
@@ -15,16 +15,22 @@ const RECONNECT_DELAY: Duration = Duration::from_secs(3);
 
 pub async fn run(client: redis::Client, state: AppState, connected: Arc<AtomicBool>) {
     let pattern = format!("{}:*", state.cluster.channel_prefix);
+    let incoming = Incoming::start(&state);
+    let mut was_connected = false;
     loop {
         match client.get_async_pubsub().await {
             Ok(mut pubsub) => match pubsub.psubscribe(&pattern).await {
                 Ok(()) => {
                     connected.store(true, Ordering::Relaxed);
                     tracing::info!("Subscribed to Redis channels matching {pattern}");
+                    if was_connected {
+                        let state = state.clone();
+                        tokio::spawn(async move { recovery::reconnected(&state).await });
+                    }
+                    was_connected = true;
                     let mut messages = pubsub.on_message();
                     while let Some(message) = messages.next().await {
-                        let channel = message.get_channel_name().to_string();
-                        dispatch(&state, &channel, message.get_payload_bytes()).await;
+                        incoming.receive(message.get_channel_name(), message.get_payload_bytes());
                     }
                 }
                 Err(error) => tracing::warn!("Redis subscribe failed: {error}"),
@@ -36,21 +42,7 @@ pub async fn run(client: redis::Client, state: AppState, connected: Arc<AtomicBo
     }
 }
 
-async fn dispatch(state: &AppState, channel: &str, payload: &[u8]) {
-    let Some(body) = state.cluster.foreign_body(payload) else {
-        return;
-    };
-
-    if let Some(room_id) = channel.strip_prefix(&state.cluster.room_channel_prefix()) {
-        relay::apply_remote_frame(state, room_id, body).await;
-    } else if channel == state.cluster.events_channel() {
-        if let Ok(event) = serde_json::from_slice::<ClusterEvent>(body) {
-            apply_event(state, event).await;
-        }
-    }
-}
-
-async fn apply_event(state: &AppState, event: ClusterEvent) {
+pub async fn apply_event(state: &AppState, event: ClusterEvent) {
     match event {
         ClusterEvent::RevalidateDocument { document_id } => {
             access::revalidate_local(state, Resource::Document(document_id)).await
@@ -74,11 +66,7 @@ async fn apply_event(state: &AppState, event: ClusterEvent) {
             state.login_guard.record_failure_local(&scope, &account, &ip_address, rules);
         }
         ClusterEvent::LoginSuccess { scope, account } => state.login_guard.record_success_local(&scope, &account),
-        ClusterEvent::ReloadSettings => {
-            crate::admin::site_settings::forget_cached();
-            crate::compile::latex::policy::reload(state).await;
-            crate::compile::lsp::policy::reload(state).await;
-            crate::compile::live::policy::reload(state).await;
-        }
+        ClusterEvent::ReloadSettings => recovery::reload_settings(state).await,
+        ClusterEvent::CatchUp => recovery::catch_up(state).await,
     }
 }

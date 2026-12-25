@@ -1,10 +1,12 @@
 mod history;
+pub mod pages;
 mod restore;
 mod retention;
 pub mod settings;
 mod snapshot;
 
-pub use history::save_when_leaving;
+pub use history::{list_versions, save_when_leaving, ProjectVersionView};
+pub use restore::{restore, save_before_change};
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -13,11 +15,11 @@ use serde::Serialize;
 
 use crate::accounts::signed_in::SignedInUser;
 use crate::db::sql;
-use crate::drive::documents::versions::{clean_label, RenameVersionRequest, SaveVersionRequest, KIND_MANUAL};
+use crate::drive::documents::versions::{clean_label, RenameVersionRequest, SaveVersionRequest, VersionAuthor, KIND_MANUAL};
 use crate::drive::models::Project;
 use crate::sharing::access;
 use crate::AppState;
-use history::{NewProjectVersion, ProjectVersionView};
+use history::NewProjectVersion;
 use snapshot::SnapshotFile;
 
 type ApiError = (StatusCode, String);
@@ -89,16 +91,20 @@ pub async fn create_version(
     Json(payload): Json<SaveVersionRequest>,
 ) -> Result<Json<SaveProjectVersionResponse>, ApiError> {
     editable_project(&state, &project_id, &user_id).await?;
-    let current = snapshot::capture(&state, &project_id).await.map_err(internal_error)?;
-    let label = clean_label(payload.label);
-    let new_version = NewProjectVersion { project_id: &project_id, author_id: &user_id, kind: KIND_MANUAL, label: label.as_deref() };
-    let created_id = history::save_version(&state, new_version, &current).await.map_err(internal_error)?;
+    Ok(Json(save_manual_version(&state, &project_id, VersionAuthor::person(&user_id), payload.label).await?))
+}
+
+pub async fn save_manual_version(state: &AppState, project_id: &str, author: VersionAuthor<'_>, label: Option<String>) -> Result<SaveProjectVersionResponse, ApiError> {
+    let current = snapshot::capture(state, project_id).await.map_err(internal_error)?;
+    let label = clean_label(label);
+    let new_version = NewProjectVersion { project_id, author, kind: KIND_MANUAL, label: label.as_deref() };
+    let created_id = history::save_version(state, new_version, &current).await.map_err(internal_error)?;
 
     let version = match &created_id {
-        Some(version_id) => history::find_version(&state, &project_id, version_id).await.map_err(internal_error)?,
+        Some(version_id) => history::find_version(state, project_id, version_id).await.map_err(internal_error)?,
         None => None,
     };
-    Ok(Json(SaveProjectVersionResponse { created: created_id.is_some(), version }))
+    Ok(SaveProjectVersionResponse { created: created_id.is_some(), version })
 }
 
 pub async fn rename_version(
@@ -127,7 +133,7 @@ pub async fn restore_version(
     SignedInUser(user_id): SignedInUser,
 ) -> Result<StatusCode, ApiError> {
     let project = editable_project(&state, &project_id, &user_id).await?;
-    restore::restore(&state, &project, &version_id, &user_id).await?;
+    restore(&state, &project, &version_id, VersionAuthor::person(&user_id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

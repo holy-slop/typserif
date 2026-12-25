@@ -123,6 +123,8 @@ nav:
       - Sync:
           - Git sync: guide/git.md
           - Typserif Desktop: guide/desktop.md
+      - AI apps:
+          - Typserif MCP: guide/mcp.md
       - Account:
           - Your settings: guide/settings.md
   - Self-Hosting:
@@ -136,6 +138,8 @@ nav:
           - Databases: self-hosting/databases.md
           - Sign-in and single sign-on: self-hosting/sign-in.md
           - Email: self-hosting/email.md
+      - AI apps:
+          - Typserif MCP server: self-hosting/mcp.md
       - Scaling:
           - Bigger installs: self-hosting/scaling.md
   - Administration:
@@ -173,6 +177,10 @@ nav:
           - LaTeX: api/latex.md
       - Reading data:
           - Read endpoints: api/read.md
+      - Changing data:
+          - Comments and suggestions: api/review.md
+          - Creating and editing: api/editing.md
+          - Git: api/git.md
       - Using the API:
           - Examples: api/examples.md
           - Limits and caching: api/limits.md

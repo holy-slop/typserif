@@ -11,8 +11,8 @@ use crate::AppState;
 
 type ApiError = (StatusCode, String);
 
-const MINIMUM_QUERY_LENGTH: usize = 2;
-const MAXIMUM_RESULTS: usize = 50;
+pub const MINIMUM_QUERY_LENGTH: usize = 2;
+pub const MAXIMUM_RESULTS: usize = 50;
 const SNIPPET_CHARACTERS_BEFORE: usize = 60;
 const SNIPPET_CHARACTERS_AFTER: usize = 140;
 
@@ -108,8 +108,7 @@ fn find_matches(rows: Vec<FoundDocument>, needle: &str, user_id: &str) -> Vec<Co
     let mut results = Vec::new();
     for FoundDocument { id, owner_id, title, folder_id, updated_at, language, content, .. } in rows {
         let text = decode_text_blob(content.as_deref().unwrap_or_default());
-        let lowercase_text = text.to_lowercase();
-        let Some(first_match) = lowercase_text.find(needle) else {
+        let Some(found) = find_in_text(&text, needle) else {
             continue;
         };
 
@@ -120,14 +119,28 @@ fn find_matches(rows: Vec<FoundDocument>, needle: &str, user_id: &str) -> Vec<Co
             updated_at,
             language,
             shared: owner_id != user_id,
-            match_count: lowercase_text.matches(needle).count(),
-            snippet: snippet_around(&text, &lowercase_text, first_match, needle.chars().count()),
+            match_count: found.count,
+            snippet: found.snippet,
         });
         if results.len() >= MAXIMUM_RESULTS {
             break;
         }
     }
     results
+}
+
+pub struct TextMatch {
+    pub count: usize,
+    pub snippet: String,
+}
+
+pub fn find_in_text(text: &str, needle: &str) -> Option<TextMatch> {
+    let lowercase_text = text.to_lowercase();
+    let first_match = lowercase_text.find(needle)?;
+    Some(TextMatch {
+        count: lowercase_text.matches(needle).count(),
+        snippet: snippet_around(text, &lowercase_text, first_match, needle.chars().count()),
+    })
 }
 
 fn snippet_around(text: &str, lowercase_text: &str, match_byte_index: usize, needle_length: usize) -> String {

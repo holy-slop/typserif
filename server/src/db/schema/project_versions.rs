@@ -14,6 +14,7 @@ pub const TABLES: &[Table] = &[
             plain("editor_ids", "TEXT"),
             plain("entrypoint", "TEXT NOT NULL"),
             plain("fingerprint", "TEXT NOT NULL"),
+            plain("via_key", "TEXT"),
         ],
         constraints: &[],
     },

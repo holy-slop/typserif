@@ -80,8 +80,8 @@ pub async fn sandbox() -> Result<&'static Sandbox, String> {
                 Err(error) => Err(error),
             };
             match &checked {
-                Ok(sandbox) => tracing::info!("LaTeX engine ready: {} ({})", sandbox.version, sandbox.mode.label()),
-                Err(error) => tracing::error!("LaTeX engine unavailable: {error}"),
+                Ok(sandbox) => tracing::info!("{} is ready ({})", sandbox.version, sandbox.mode.label()),
+                Err(error) => tracing::error!("The engine is not available: {error}"),
             }
             checked
         })
@@ -97,8 +97,8 @@ pub fn warm_up() {
         }
         let starter = std::collections::HashMap::from([("main.tex".to_string(), crate::compile::latex::LATEX_STARTER.as_bytes().to_vec())]);
         match super::compile_to_pdf("main.tex", starter).await {
-            Ok(_) => tracing::info!("LaTeX package cache is ready"),
-            Err(errors) => tracing::warn!("LaTeX warm-up compile failed: {}", errors.first().map(|error| error.message.as_str()).unwrap_or("unknown error")),
+            Ok(_) => tracing::info!("Package cache is ready"),
+            Err(errors) => tracing::warn!("The first compile failed: {}", errors.first().map(|error| error.message.as_str()).unwrap_or("unknown error")),
         }
     });
 }

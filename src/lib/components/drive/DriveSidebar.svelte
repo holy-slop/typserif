@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
     import { goto } from '$app/navigation';
-    import { driveSidebarCollapsedStore } from '#lib/ts/store';
+    import { driveSidebarCollapsedStore, showRecentItemsStore } from '#lib/ts/store';
     import {
         fetchLatestRelease,
         fetchServerVersion,
@@ -14,19 +14,22 @@
     import StorageSummary from '#lib/components/drive/StorageSummary.svelte';
     import TeamSwitcher from '#lib/components/drive/teams/TeamSwitcher.svelte';
     import { activeTeamStore, type TeamSummary } from '#lib/ts/account/workspace';
+    import type { DriveView } from '#lib/ts/drive/folder-location';
 
-    type DriveView = 'drive' | 'new' | 'shared' | 'starred' | 'trash' | 'packages' | 'references';
+    type SidebarView = DriveView | 'new' | 'trash' | 'packages' | 'references';
 
     let {
         activeView,
         onMyDrive = () => goto('/drive'),
         onShared = () => goto('/drive?view=shared'),
-        onStarred = () => goto('/drive?view=starred')
+        onStarred = () => goto('/drive?view=starred'),
+        onRecent = () => goto('/drive?view=recent')
     }: {
-        activeView: DriveView;
+        activeView: SidebarView;
         onMyDrive?: () => void;
         onShared?: () => void;
         onStarred?: () => void;
+        onRecent?: () => void;
     } = $props();
 
     let serverVersion = $state<string | null>(lastServerVersion());
@@ -49,6 +52,11 @@
     function openStarred() {
         activeTeamStore.set(null);
         onStarred();
+    }
+
+    function openRecent() {
+        activeTeamStore.set(null);
+        onRecent();
     }
 
     function openTeam(team: TeamSummary) {
@@ -93,6 +101,9 @@
         <div class="space-y-0.5">
             {@render groupLabel('Workspace')}
             {@render navItem('Home', 'mdi:home-outline', activeView === 'drive' && !$activeTeamStore, openPersonal)}
+            {#if $showRecentItemsStore}
+                {@render navItem('Recents', 'mdi:history', activeView === 'recent', openRecent)}
+            {/if}
             {@render navItem('New', 'mdi:plus-box-outline', activeView === 'new', () => goto('/drive/new'))}
             {@render navItem('Shared', 'mdi:account-multiple-outline', activeView === 'shared', openShared)}
             {@render navItem('Starred', 'mdi:star-outline', activeView === 'starred', openStarred)}

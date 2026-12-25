@@ -3,7 +3,8 @@ use axum::http::StatusCode;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 
-use super::delivery::{actor_name, item_name_and_path, summary, StoredNotification, SELECT_NOTIFICATIONS};
+use super::delivery::{summary, StoredNotification, SELECT_NOTIFICATIONS};
+use super::item_names::ItemNames;
 use crate::accounts::signed_in::SignedInUser;
 use crate::db::{sql, sql_owned};
 use crate::drive::people::load_people;
@@ -59,13 +60,15 @@ pub async fn list_notifications(State(state): State<AppState>, SignedInUser(user
     .map_err(internal_error)?;
     let actor_ids: Vec<String> = rows.iter().filter_map(|row| row.actor_id.clone()).collect();
     let people = load_people(&state, &actor_ids).await;
+    let item_names = ItemNames::load(&state, &rows).await;
     let mut items = Vec::with_capacity(rows.len());
     for row in rows {
-        let (item, path) = item_name_and_path(&state, &row).await;
-        let actor = actor_name(&state, row.actor_id.as_deref()).await;
+        let (item, path) = item_names.name_and_path(&row);
+        let actor = row.actor_id.as_ref().and_then(|id| people.get(id));
+        let actor_name = actor.map_or("Someone", |person| person.name.as_str());
         items.push(NotificationView {
-            summary: summary(&row.kind, &actor, &item),
-            actor_avatar: row.actor_id.as_ref().and_then(|id| people.get(id)).and_then(|person| person.avatar_url.clone()),
+            summary: summary(&row.kind, actor_name, &item),
+            actor_avatar: actor.and_then(|person| person.avatar_url.clone()),
             read: row.read_at.is_some(),
             id: row.id,
             kind: row.kind,

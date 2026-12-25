@@ -1,7 +1,8 @@
-use axum::extract::{Multipart, Path, State};
+use axum::extract::{Multipart, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use axum_extra::extract::cookie::SignedCookieJar;
+use serde::Deserialize;
 
 use crate::db::{sql, timestamp_now};
 use crate::file_storage::cleanup::{remove_unused, stored_keys, FileHolder};
@@ -11,11 +12,11 @@ use crate::AppState;
 
 type ApiError = (StatusCode, String);
 
-struct ExistingFile {
-    owner_id: String,
-    document_id: Option<String>,
-    folder_id: Option<String>,
-    size_bytes: i64,
+pub struct ExistingFile {
+    pub owner_id: String,
+    pub document_id: Option<String>,
+    pub folder_id: Option<String>,
+    pub size_bytes: i64,
 }
 
 fn internal_error(error: impl ToString) -> ApiError {
@@ -26,7 +27,7 @@ fn not_found() -> ApiError {
     (StatusCode::NOT_FOUND, "File not found".to_string())
 }
 
-async fn existing_file(state: &AppState, file_id: &str) -> Result<ExistingFile, ApiError> {
+pub async fn existing_file(state: &AppState, file_id: &str) -> Result<ExistingFile, ApiError> {
     let (owner_id, document_id, folder_id, size_bytes) = sqlx::query_as::<_, (String, Option<String>, Option<String>, i64)>(sql(
         "SELECT owner_id, document_id, folder_id, size_bytes FROM files WHERE id = $1 AND deleted_at IS NULL",
     ))
@@ -38,7 +39,7 @@ async fn existing_file(state: &AppState, file_id: &str) -> Result<ExistingFile, 
     Ok(ExistingFile { owner_id, document_id, folder_id, size_bytes })
 }
 
-async fn can_replace(state: &AppState, file: &ExistingFile, user_id: &str) -> bool {
+pub async fn can_replace(state: &AppState, file: &ExistingFile, user_id: &str) -> bool {
     if file.owner_id == user_id {
         return true;
     }
@@ -55,9 +56,50 @@ async fn can_replace(state: &AppState, file: &ExistingFile, user_id: &str) -> bo
     }
 }
 
+pub async fn save_data(state: &AppState, id: &str, file: &ExistingFile, user_id: &str, content_type: &str, data: Vec<u8>) -> Result<(), ApiError> {
+    crate::accounts::storage::ensure_room(state, &file.owner_id, data.len() as i64 - file.size_bytes).await?;
+    let stored = state.file_storage.store(data).await?;
+    let previous_keys = stored_keys(state, FileHolder::File(id)).await;
+
+    sqlx::query(sql(
+        "UPDATE files SET data = $1, storage_key = $2, size_bytes = $3, mime_type = $4, updated_at = $5, last_edited_by = $6 WHERE id = $7",
+    ))
+    .bind(&stored.inline_data)
+    .bind(&stored.storage_key)
+    .bind(stored.size_bytes)
+    .bind(content_type)
+    .bind(timestamp_now())
+    .bind(user_id)
+    .bind(id)
+    .execute(&state.db)
+    .await
+    .map_err(internal_error)?;
+
+    remove_unused(state, previous_keys);
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct ReplaceQuery {
+    pub base: Option<String>,
+}
+
+pub async fn check_unchanged(state: &AppState, file_id: &str, base: &str) -> Result<(), ApiError> {
+    let (updated_at,) = sqlx::query_as::<_, (Option<String>,)>(sql("SELECT updated_at FROM files WHERE id = $1"))
+        .bind(file_id)
+        .fetch_one(&state.db)
+        .await
+        .map_err(internal_error)?;
+    if updated_at.unwrap_or_default() != base {
+        return Err((StatusCode::CONFLICT, "This file was changed somewhere else".to_string()));
+    }
+    Ok(())
+}
+
 pub async fn replace_file_data(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    Query(query): Query<ReplaceQuery>,
     jar: SignedCookieJar,
     mut multipart: Multipart,
 ) -> Result<Json<File>, ApiError> {
@@ -87,25 +129,10 @@ pub async fn replace_file_data(
     }
     crate::integrations::virus_scan::check(&data, "The replacement file").await?;
 
-    crate::accounts::storage::ensure_room(&state, &file.owner_id, data.len() as i64 - file.size_bytes).await?;
-    let stored = state.file_storage.store(data).await?;
-    let previous_keys = stored_keys(&state, FileHolder::File(&id)).await;
-
-    sqlx::query(sql(
-        "UPDATE files SET data = $1, storage_key = $2, size_bytes = $3, mime_type = $4, updated_at = $5, last_edited_by = $6 WHERE id = $7",
-    ))
-    .bind(&stored.inline_data)
-    .bind(&stored.storage_key)
-    .bind(stored.size_bytes)
-    .bind(&content_type)
-    .bind(timestamp_now())
-    .bind(&user_id)
-    .bind(&id)
-    .execute(&state.db)
-    .await
-    .map_err(internal_error)?;
-
-    remove_unused(&state, previous_keys);
+    if let Some(base) = &query.base {
+        check_unchanged(&state, &id, base).await?;
+    }
+    save_data(&state, &id, &file, &user_id, &content_type, data).await?;
 
     let updated = sqlx::query_as::<_, File>(sql(
         "SELECT id, owner_id, document_id, folder_id, name, mime_type, created_at, size_bytes, updated_at FROM files WHERE id = $1",

@@ -90,7 +90,7 @@ pub async fn import_as_project(State(state): State<AppState>, jar: SignedCookieJ
     let name = project_name(Some(upload.file_name.trim_end_matches(".docx").trim_end_matches(".DOCX")));
     let project_id = create_project(&state, &owner_id, &upload.folder_id, &name, &entrypoint, stored).await?;
     let project = sqlx::query_as::<_, Project>(sql(
-        "SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1",
+        "SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at FROM projects WHERE id = $1",
     ))
     .bind(&project_id)
     .fetch_one(&state.db)

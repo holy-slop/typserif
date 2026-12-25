@@ -1,15 +1,18 @@
 pub mod data;
+pub mod details;
+pub mod images;
 pub mod replace;
+pub mod text;
+pub mod uploads;
 
 use axum::{
-    extract::{Path, State, Query, Multipart},
+    extract::{Path, State, Query},
     http::StatusCode,
     response::IntoResponse,
     Json,
 };
 use axum_extra::extract::cookie::SignedCookieJar;
 use serde::Deserialize;
-use uuid::Uuid;
 
 use crate::{
     drive::models::File,
@@ -51,72 +54,6 @@ pub async fn list_files(
     };
 
     Ok(Json(files))
-}
-
-#[derive(Deserialize)]
-pub struct UploadFileQuery {
-    pub folder_id: Option<String>,
-}
-
-pub async fn upload_file_global(
-    State(state): State<AppState>,
-    jar: SignedCookieJar,
-    Query(query): Query<UploadFileQuery>,
-    mut multipart: Multipart,
-) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
-    let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
-        .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
-
-    let owner_id = crate::sharing::access::owner_for_new_item(&state, &query.folder_id, &user_id).await?;
-
-    let mut uploaded_files = vec![];
-    let mut library_fonts = vec![];
-
-    while let Some(field) = multipart.next_field().await.map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))? {
-        let file_name = field.file_name().unwrap_or("unnamed").to_string();
-        let content_type = field.content_type().unwrap_or("application/octet-stream").to_string();
-        let data = field.bytes().await.map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?.to_vec();
-        crate::integrations::virus_scan::check(&data, &file_name).await?;
-
-        if crate::fonts::is_font_name(&file_name) {
-            if let Some(font) = crate::fonts::intake::read_font(&file_name, data.clone()) {
-                library_fonts.push(font);
-                continue;
-            }
-        }
-
-        crate::accounts::storage::ensure_room(&state, &owner_id, data.len() as i64).await?;
-
-        let file_id = Uuid::new_v4().to_string();
-
-        let stored = state.file_storage.store(data).await?;
-        sqlx::query(sql("INSERT INTO files (id, owner_id, folder_id, name, mime_type, data, size_bytes, storage_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"))
-            .bind(&file_id)
-            .bind(&owner_id)
-            .bind(&query.folder_id)
-            .bind(&file_name)
-            .bind(&content_type)
-            .bind(&stored.inline_data)
-            .bind(stored.size_bytes)
-            .bind(&stored.storage_key)
-            .execute(&state.db)
-            .await
-            .map_err(crate::http::server_errors::hidden)?;
-
-        uploaded_files.push(file_name);
-    }
-
-    let scope = crate::fonts::FontScope::Account(user_id.clone());
-    let font_families = if library_fonts.is_empty() {
-        Vec::new()
-    } else {
-        crate::fonts::library::add_fonts(&state, &scope, &user_id, "upload", library_fonts).await?
-    };
-
-    Ok(Json(serde_json::json!({
-        "files": uploaded_files,
-        "font_families": font_families
-    })))
 }
 
 pub async fn get_file_data(

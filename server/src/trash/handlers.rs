@@ -54,7 +54,6 @@ async fn owned_entry(state: &AppState, entry_id: &str, owner_id: &str) -> Result
 }
 
 pub async fn list_trash(State(state): State<AppState>, ActingAccount(owner_id): ActingAccount) -> Result<Json<TrashListing>, ApiError> {
-    purge::remove_orphans(&state).await;
     let retention_days = policy::retention_days(&state).await;
 
     let rows = sqlx::query_as::<_, EntryRow>(sql(

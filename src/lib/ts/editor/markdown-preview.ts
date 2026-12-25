@@ -40,10 +40,18 @@ function addSanitizerHooks() {
 	hooksAdded = true;
 }
 
+function decodePath(path: string): string {
+	try {
+		return decodeURIComponent(path);
+	} catch {
+		return path;
+	}
+}
+
 export function resolveRelativePath(fromFile: string, href: string): string | null {
 	if (!href || EXTERNAL_LINK.test(href)) return null;
 	const parts = fromFile.split('/').slice(0, -1);
-	for (const segment of decodeURIComponent(href.split(/[?#]/)[0]).split('/')) {
+	for (const segment of decodePath(href.split(/[?#]/)[0]).split('/')) {
 		if (segment === '' || segment === '.') continue;
 		if (segment === '..') {
 			if (parts.length === 0) return null;

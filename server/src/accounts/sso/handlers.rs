@@ -95,6 +95,10 @@ async fn fetch_profile(state: &AppState, provider: &ProviderConfig, pending: &Pe
     }
 }
 
+fn returns_from_registration(query: &CallbackQuery) -> bool {
+    query.code.is_some() && query.state.is_none() && query.error.is_none()
+}
+
 pub async fn callback(
     State(state): State<AppState>,
     Path(provider_id): Path<String>,
@@ -104,6 +108,10 @@ pub async fn callback(
     jar: PrivateCookieJar,
     session_jar: CookieJar,
 ) -> Response {
+    let settings = auth_settings::load(&state).await;
+    if returns_from_registration(&query) && settings.is_registration_provider(&provider_id) {
+        return Redirect::to(&format!("/api/auth/sso/{provider_id}/start")).into_response();
+    }
     let (jar, pending) = state_cookie::take(jar);
     let Some(pending) = pending.filter(|pending| pending.provider_id == provider_id) else {
         return (jar, error_redirect(LOGIN_PAGE, "The sign-in request expired. Please try again.")).into_response();
@@ -125,7 +133,6 @@ pub async fn callback(
         return (jar, error_redirect(failure_page, "The provider did not return a sign-in code")).into_response();
     };
 
-    let settings = auth_settings::load(&state).await;
     let Some(provider) = state.sso.find(&provider_id).filter(|provider| settings.provider_enabled(&provider.id)).cloned() else {
         return (jar, error_redirect(failure_page, "This sign-in provider is not available")).into_response();
     };
@@ -162,5 +169,21 @@ pub async fn callback(
             (jar, session_jar.add(cookie), Redirect::to(&next_page)).into_response()
         }
         Err((_, message)) => (jar, error_redirect(LOGIN_PAGE, &message)).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{returns_from_registration, CallbackQuery};
+
+    fn query(code: Option<&str>, state: Option<&str>, error: Option<&str>) -> CallbackQuery {
+        CallbackQuery { code: code.map(str::to_string), state: state.map(str::to_string), error: error.map(str::to_string), error_description: None }
+    }
+
+    #[test]
+    fn only_answers_without_a_state_come_from_registration() {
+        assert!(returns_from_registration(&query(Some("code"), None, None)));
+        assert!(!returns_from_registration(&query(Some("code"), Some("state"), None)));
+        assert!(!returns_from_registration(&query(None, None, Some("access_denied"))));
     }
 }

@@ -4,8 +4,10 @@
     import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
     import SettingsCard from '#lib/components/settings/SettingsCard.svelte';
     import SettingsRow from '#lib/components/settings/SettingsRow.svelte';
+    import ToggleSwitch from '#lib/components/settings/ToggleSwitch.svelte';
     import ThemeCollection from '#lib/components/themes/ThemeCollection.svelte';
     import { customThemesStore } from '#lib/ts/themes/custom';
+    import { showRecentItemsStore } from '#lib/ts/store';
 </script>
 
 <SettingsHeader title="Appearance" description="Choose how Typserif looks on this browser." icon="mdi:palette-outline" />
@@ -22,6 +24,12 @@
             <ThemeCollection scope="personal" themes={$customThemesStore.personal} emptyText="You have no themes of your own yet." />
         </SettingsCard>
     {/if}
+
+    <SettingsCard title="Drive" description="Saved to this browser.">
+        <SettingsRow label="Recent items" description="Show Recents, with what you opened last, in the drive sidebar.">
+            <ToggleSwitch label="Recent items" bind:checked={$showRecentItemsStore} />
+        </SettingsRow>
+    </SettingsCard>
 
     <AccessibilitySettings />
 </div>

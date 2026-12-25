@@ -18,7 +18,9 @@ Administrators can always publish and delete packages and see private ones, but 
 
 Every person and team publishes under their own [namespace](../guide/packages.md#your-namespace), such as `@ana/my-letter:0.1.0`. It comes from the username or team name and is fixed at the first publish. Packages from before namespaces keep their `@typstdrive` import and also get the new one.
 
-Deleting an account or team deletes its packages and frees its namespace, so someone else could later publish under the same name.
+Deleting an account or team deletes its packages and frees its namespace, so someone else could later publish under the same name, including the same versions.
+
+When a single package is deleted, its version numbers stay taken. Its owner can publish the package again, but only with a new version, so an import never quietly changes to different code.
 
 Packages with a `[template]` section are offered on the [New from template](../guide/templates.md) page to everyone who can use the package.
 

@@ -14,6 +14,7 @@
 	import BrandingCredit from '#lib/components/BrandingCredit.svelte';
 	import ShortcutHint from '#lib/components/ShortcutHint.svelte';
 	import ShortcutsDialog from '#lib/components/ShortcutsDialog.svelte';
+	import UploadPanel from '#lib/components/drive/UploadPanel.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
 	import { reportPageLoad } from '#lib/ts/site/page-load';
 	import { retainPreviewCacheFor } from '#lib/ts/preview/cache';
@@ -99,6 +100,7 @@
 	{/if}
 	<ShortcutHint />
 	<ShortcutsDialog />
+	<UploadPanel />
 	<Toasts />
 {:else}
 	<div class="min-h-screen w-full flex items-center justify-center bg-[var(--color-surface-muted)]">

@@ -84,7 +84,17 @@ async fn affected_resources(state: &AppState, kind: TrashKind, item_id: &str, ow
     })
 }
 
-async fn mark_rows(state: &AppState, kind: TrashKind, item_id: &str, trash_id: &str, deleted_at: &str) -> Result<(), ApiError> {
+struct Deletion<'a> {
+    kind: TrashKind,
+    item_id: &'a str,
+    owner_id: &'a str,
+    deleted_by: &'a str,
+}
+
+async fn mark_deleted(state: &AppState, deletion: Deletion<'_>, item: LiveItem) -> Result<(), ApiError> {
+    let Deletion { kind, item_id, owner_id, deleted_by } = deletion;
+    let trash_id = &Uuid::new_v4().to_string();
+    let deleted_at = &timestamp_now();
     let folder_ids = match kind {
         TrashKind::Folder => live_folder_tree(state, item_id).await?,
         _ => Vec::new(),
@@ -113,6 +123,22 @@ async fn mark_rows(state: &AppState, kind: TrashKind, item_id: &str, trash_id: &
         }
     }
 
+    sqlx::query(sql(
+        "INSERT INTO trash_items (id, owner_id, kind, item_id, name, original_folder_id, deleted_by, deleted_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    ))
+    .bind(trash_id)
+    .bind(owner_id)
+    .bind(kind.as_str())
+    .bind(item_id)
+    .bind(&item.name)
+    .bind(&item.folder_id)
+    .bind(deleted_by)
+    .bind(deleted_at)
+    .execute(&mut *transaction)
+    .await
+    .map_err(internal_error)?;
+
     transaction.commit().await.map_err(internal_error)
 }
 
@@ -127,24 +153,7 @@ pub async fn move_to_trash(state: &AppState, kind: TrashKind, item_id: &str, own
         crate::file_storage::cleanup::remove_unused(state, file_keys);
         purge::remove_orphans(state).await;
     } else {
-        let trash_id = Uuid::new_v4().to_string();
-        let deleted_at = timestamp_now();
-        mark_rows(state, kind, item_id, &trash_id, &deleted_at).await?;
-        sqlx::query(sql(
-            "INSERT INTO trash_items (id, owner_id, kind, item_id, name, original_folder_id, deleted_by, deleted_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-        ))
-        .bind(&trash_id)
-        .bind(owner_id)
-        .bind(kind.as_str())
-        .bind(item_id)
-        .bind(&item.name)
-        .bind(&item.folder_id)
-        .bind(deleted_by)
-        .bind(&deleted_at)
-        .execute(&state.db)
-        .await
-        .map_err(internal_error)?;
+        mark_deleted(state, Deletion { kind, item_id, owner_id, deleted_by }, item).await?;
     }
 
     for resource in resources {

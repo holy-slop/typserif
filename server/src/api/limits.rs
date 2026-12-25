@@ -5,8 +5,11 @@ use axum::{
 };
 use axum_extra::extract::cookie::SignedCookieJar;
 use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
 
 use crate::admin::users::require_admin;
+use crate::api::authentication::ApiScope;
+use crate::api::overrides::{self, ApiOverrides, OverrideRow};
 use crate::AppState;
 use crate::db::sql;
 
@@ -33,27 +36,27 @@ impl Default for ApiLimits {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
-pub struct ApiLimitOverrides {
-    pub api_enabled: Option<bool>,
-    pub rate_limit: Option<i64>,
-    pub max_keys: Option<i64>,
-    pub daily_quota: Option<i64>,
-}
-
-impl ApiLimitOverrides {
-    fn is_empty(&self) -> bool {
-        self.api_enabled.is_none() && self.rate_limit.is_none() && self.max_keys.is_none() && self.daily_quota.is_none()
-    }
-
-    fn apply_to(&self, defaults: ApiLimits) -> ApiLimits {
-        ApiLimits {
-            api_enabled: self.api_enabled.unwrap_or(defaults.api_enabled),
-            rate_limit: self.rate_limit.unwrap_or(defaults.rate_limit),
-            max_keys: self.max_keys.unwrap_or(defaults.max_keys),
-            daily_quota: self.daily_quota.unwrap_or(defaults.daily_quota),
+impl ApiLimits {
+    fn with_overrides(self, overrides: &ApiOverrides) -> Self {
+        Self {
+            api_enabled: overrides.api_enabled.unwrap_or(self.api_enabled),
+            rate_limit: overrides.rate_limit.unwrap_or(self.rate_limit),
+            max_keys: overrides.max_keys.unwrap_or(self.max_keys),
+            daily_quota: overrides.daily_quota.unwrap_or(self.daily_quota),
         }
     }
+}
+
+#[derive(FromRow)]
+struct AccountRow {
+    id: String,
+    username: String,
+    email: String,
+    is_admin: i64,
+    key_count: i64,
+    requests_today: i64,
+    #[sqlx(flatten)]
+    overrides: OverrideRow,
 }
 
 #[derive(Serialize)]
@@ -62,7 +65,7 @@ pub struct UserApiAccess {
     pub username: String,
     pub email: String,
     pub is_admin: bool,
-    pub overrides: ApiLimitOverrides,
+    pub overrides: ApiOverrides,
     pub effective: ApiLimits,
     pub key_count: i64,
     pub requests_today: i64,
@@ -80,6 +83,8 @@ pub struct OwnApiLimits {
     pub limits: ApiLimits,
     pub key_count: i64,
     pub requests_today: i64,
+    pub scopes: Vec<&'static str>,
+    pub allow_shared: bool,
 }
 
 type ApiError = (StatusCode, String);
@@ -124,31 +129,9 @@ pub async fn load_defaults(state: &AppState) -> ApiLimits {
     defaults
 }
 
-type OverrideRow = (Option<i64>, Option<i64>, Option<i64>, Option<i64>);
-
-async fn load_overrides(state: &AppState, user_id: &str) -> ApiLimitOverrides {
-    let row: Option<OverrideRow> = sqlx::query_as(
-        sql("SELECT api_enabled, rate_limit, max_keys, daily_quota FROM user_api_limits WHERE user_id = $1")
-    )
-    .bind(user_id)
-    .fetch_optional(&state.db)
-    .await
-    .unwrap_or(None);
-
-    match row {
-        Some((api_enabled, rate_limit, max_keys, daily_quota)) => ApiLimitOverrides {
-            api_enabled: api_enabled.map(|value| value != 0),
-            rate_limit,
-            max_keys,
-            daily_quota,
-        },
-        None => ApiLimitOverrides::default(),
-    }
-}
-
 pub async fn effective_limits(state: &AppState, user_id: &str) -> ApiLimits {
     let defaults = load_defaults(state).await;
-    load_overrides(state, user_id).await.apply_to(defaults)
+    defaults.with_overrides(&overrides::load(state, user_id).await.unwrap_or_default())
 }
 
 pub async fn requests_today(state: &AppState, user_id: &str) -> i64 {
@@ -183,7 +166,10 @@ pub async fn own_limits(
         .map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
 
+    let permissions = crate::api::permissions::for_user(&state, &user_id).await.map_err(internal_error)?;
     Ok(Json(OwnApiLimits {
+        allow_shared: permissions.allow_shared,
+        scopes: ApiScope::ALL.into_iter().filter(|scope| permissions.allows(*scope)).map(ApiScope::as_str).collect(),
         limits: effective_limits(&state, &user_id).await,
         key_count: key_count(&state, &user_id).await,
         requests_today: requests_today(&state, &user_id).await,
@@ -197,18 +183,17 @@ pub async fn overview(
     require_admin(&state, &jar).await?;
     let defaults = load_defaults(&state).await;
 
-    type OverviewRow = (String, String, String, i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, i64, i64);
-    let rows: Vec<OverviewRow> = sqlx::query_as(
-        sql("SELECT u.id, u.username, COALESCE(u.email, ''), u.is_admin, \
-                l.api_enabled, l.rate_limit, l.max_keys, l.daily_quota, \
-                CAST((SELECT COUNT(*) FROM api_keys k WHERE k.user_id = u.id) AS BIGINT), \
+    let rows = sqlx::query_as::<_, AccountRow>(sql(
+        "SELECT u.id, u.username, COALESCE(u.email, '') AS email, u.is_admin, \
+                l.api_enabled, l.rate_limit, l.max_keys, l.daily_quota, l.allow_review, l.allow_edits, l.allow_shared, l.allow_git, \
+                CAST((SELECT COUNT(*) FROM api_keys k WHERE k.user_id = u.id) AS BIGINT) AS key_count, \
                 CAST((SELECT COALESCE(SUM(daily_usage.count), 0) FROM api_key_usage daily_usage \
                       INNER JOIN api_keys k ON k.id = daily_usage.key_id \
-                      WHERE k.user_id = u.id AND daily_usage.date = $1) AS BIGINT) \
+                      WHERE k.user_id = u.id AND daily_usage.date = $1) AS BIGINT) AS requests_today \
          FROM users u LEFT JOIN user_api_limits l ON l.user_id = u.id \
          WHERE u.account_kind = 'user' \
-         ORDER BY u.username ASC")
-    )
+         ORDER BY u.username ASC",
+    ))
     .bind(today())
     .fetch_all(&state.db)
     .await
@@ -216,22 +201,17 @@ pub async fn overview(
 
     let users = rows
         .into_iter()
-        .map(|(user_id, username, email, is_admin, api_enabled, rate_limit, max_keys, daily_quota, key_count, requests_today)| {
-            let overrides = ApiLimitOverrides {
-                api_enabled: api_enabled.map(|value| value != 0),
-                rate_limit,
-                max_keys,
-                daily_quota,
-            };
+        .map(|row| {
+            let overrides = ApiOverrides::from(row.overrides);
             UserApiAccess {
-                user_id,
-                username,
-                email,
-                is_admin: is_admin != 0,
-                effective: overrides.apply_to(defaults),
+                user_id: row.id,
+                username: row.username,
+                email: row.email,
+                is_admin: row.is_admin != 0,
+                effective: defaults.with_overrides(&overrides),
                 overrides,
-                key_count,
-                requests_today,
+                key_count: row.key_count,
+                requests_today: row.requests_today,
             }
         })
         .collect();
@@ -267,7 +247,7 @@ pub async fn update_user_limits(
     jar: SignedCookieJar,
     client: crate::accounts::client_info::ClientInfo,
     Path(user_id): Path<String>,
-    Json(payload): Json<ApiLimitOverrides>,
+    Json(payload): Json<ApiOverrides>,
 ) -> Result<Json<ApiLimits>, ApiError> {
     let admin_id = require_admin(&state, &jar).await?;
     validate_limits(payload.rate_limit, payload.max_keys, payload.daily_quota)?;
@@ -281,29 +261,7 @@ pub async fn update_user_limits(
         return Err((StatusCode::NOT_FOUND, "User not found".to_string()));
     }
 
-    if payload.is_empty() {
-        sqlx::query(sql("DELETE FROM user_api_limits WHERE user_id = $1"))
-            .bind(&user_id)
-            .execute(&state.db)
-            .await
-            .map_err(internal_error)?;
-    } else {
-        sqlx::query(
-            sql("INSERT INTO user_api_limits (user_id, api_enabled, rate_limit, max_keys, daily_quota, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6) \
-             ON CONFLICT (user_id) DO UPDATE SET api_enabled = excluded.api_enabled, rate_limit = excluded.rate_limit, \
-             max_keys = excluded.max_keys, daily_quota = excluded.daily_quota, updated_at = excluded.updated_at")
-        )
-        .bind(&user_id)
-        .bind(payload.api_enabled.map(|enabled| if enabled { 1i64 } else { 0i64 }))
-        .bind(payload.rate_limit)
-        .bind(payload.max_keys)
-        .bind(payload.daily_quota)
-        .bind(crate::db::timestamp_now())
-        .execute(&state.db)
-        .await
-        .map_err(internal_error)?;
-    }
+    overrides::save(&state, &user_id, &payload).await.map_err(internal_error)?;
 
     crate::admin::audit::record(&state, &admin_id, &client, "api.user_limits", &user_id, &format!("{:?}", payload)).await;
 

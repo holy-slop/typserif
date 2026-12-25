@@ -102,7 +102,7 @@
         </FormNotice>
     {:else if options && !options.registration_enabled && options.registration_provider}
         <RegistrationProviderButton provider={options.registration_provider} />
-        <SsoButtons providers={options.providers} showDivider />
+        <SsoButtons providers={options.providers.filter((provider) => provider.id === options?.registration_provider?.id)} showDivider />
     {:else if options && !options.registration_enabled}
         <div class="flex items-center gap-3 w-full bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 p-4 rounded-md border border-amber-200 dark:border-amber-500/20">
             <Icon icon="mdi:lock-outline" class="text-2xl flex-shrink-0" />

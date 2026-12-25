@@ -12,6 +12,8 @@
 
 	const downloads: { format: ExportFormat; label: string; icon: string }[] = [
 		{ format: 'pdf', label: '.pdf document', icon: 'mdi:file-pdf-box' },
+		{ format: 'pdf-a', label: 'PDF/A for archiving', icon: 'mdi:archive-outline' },
+		{ format: 'pdf-ua', label: 'PDF/UA, accessible', icon: 'mdi:human' },
 		{ format: 'png', label: '.png image', icon: 'mdi:image' },
 		{ format: 'svg', label: '.svg graphics', icon: 'mdi:svg' },
 		{ format: 'html', label: '.html page', icon: 'mdi:language-html5' }

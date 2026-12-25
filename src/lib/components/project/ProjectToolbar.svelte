@@ -19,7 +19,8 @@
 	import { shortcutText } from '#lib/ts/editor/keybinds/key-format';
 	import { registerShortcut } from '#lib/ts/editor/keybinds/shortcut-manager';
 	import { buildPageActions, registerPageActions } from '#lib/ts/editor/slash/page-actions';
-	import { latexImageFormat, projectImageLibrary, typstImageFormat } from '#lib/ts/editor/image-library';
+	import { latexImageFormat, markdownImageFormat, projectImageLibrary, typstImageFormat } from '#lib/ts/editor/image-library';
+	import { projectDataFiles } from '#lib/ts/data-table/account-stores';
 	import InsertDialogs from '../editor/insert/InsertDialogs.svelte';
 	import { untrack } from 'svelte';
 	import EditingModeSwitch from '../editor/EditingModeSwitch.svelte';
@@ -32,7 +33,7 @@
 	import MenuExportItems from '../editor/header/MenuExportItems.svelte';
 	import { downloadBlob, exportWithPandoc, printPdf } from '#lib/ts/preview/file-exports';
 	import { applyPageSettings, readPageSettings } from '#lib/ts/editor/page-settings';
-	import { exportProject, type ExportFormat } from '#lib/ts/preview/typst-api';
+	import { exportProject, formatName, type ExportFormat } from '#lib/ts/preview/typst-api';
 	import PageSettingsModal from '../PageSettingsModal.svelte';
 	import PresentationMode from '../PresentationMode.svelte';
 	import PresentMenu from '../presentation/PresentMenu.svelte';
@@ -49,13 +50,14 @@
 	import MarkdownFormattingBar from '../editor/MarkdownFormattingBar.svelte';
 	import PlainFileBar from '../editor/PlainFileBar.svelte';
 	import ProjectFormattingBar from './ProjectFormattingBar.svelte';
-	import { editorFileKind } from '#lib/ts/editor/file-kind';
+	import { editorFileKind, isMarkdownPath } from '#lib/ts/editor/file-kind';
 
 	let {
 		projectName = 'Project',
 		projectId,
 		entrypoint = 'main.typ',
 		role = 'owner',
+		driveHref = '/drive',
 		activeText = null,
 		activePath = '',
 		getAllText,
@@ -68,6 +70,7 @@
 		projectId: string;
 		entrypoint?: string;
 		role?: string;
+		driveHref?: string;
 		activeText?: any;
 		activePath?: string;
 		getAllText: () => Record<string, string>;
@@ -83,6 +86,7 @@
 	let canRename = $state(false);
 	$effect(() => trackRename('project', projectId, role, (allowed) => (canRename = allowed)));
 	let directEditing = $derived(canEdit && !$suggestingModeStore);
+	let dataFiles = $derived(projectDataFiles(projectId, onFilesChanged));
 	let imageLibrary = $derived(projectImageLibrary(projectId, onFilesChanged));
 	let isLatexFile = $derived(activePath.toLowerCase().endsWith('.tex'));
 	let isTypstFile = $derived(activePath.toLowerCase().endsWith('.typ'));
@@ -125,7 +129,7 @@
 		}
 		exportProject(projectId, getAllText(), format, safeName()).catch((e) => {
 			console.error(`Export to ${format} failed:`, e);
-			alert(`Failed to export as ${format.toUpperCase()}`);
+			alert(`Could not export as ${formatName(format)}.\n\n${e.message}`);
 		});
 	}
 
@@ -164,7 +168,7 @@
 
 	function confirmDelete() {
 		fetch(`/api/projects/${projectId}`, { method: 'DELETE' }).then((res) => {
-			if (res.ok) goto('/drive');
+			if (res.ok) goto(driveHref);
 		});
 	}
 
@@ -257,7 +261,7 @@
 <header class="flex flex-col border-b border-[var(--theme-border)] bg-[var(--theme-bg)] text-[var(--theme-text)] select-none w-full relative z-[70]">
 	<div class="flex items-center justify-between px-4 py-2.5">
 		<div class="flex items-center gap-3">
-			<button onclick={() => goto('/drive')} class="p-1.5 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] rounded-md hover:bg-[var(--color-surface-sunken)] transition-colors" title="Back to Drive">
+			<button onclick={() => goto(driveHref)} class="p-1.5 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] rounded-md hover:bg-[var(--color-surface-sunken)] transition-colors" title="Back to Drive">
 				<Icon icon="mdi:arrow-left" class="text-xl" />
 			</button>
 
@@ -278,7 +282,7 @@
 						<button onclick={(e) => { e.stopPropagation(); activeMenu = activeMenu === 'file' ? null : 'file'; }} class="px-2 py-0.5 rounded transition-colors {activeMenu === 'file' ? 'bg-[var(--theme-border)]' : 'hover:bg-[var(--theme-border)]'}">File</button>
 						{#if activeMenu === 'file'}
 							<div class="absolute left-0 top-full mt-1 w-64 bg-[var(--theme-bg)] rounded-xl shadow-xl border border-[var(--theme-border)] py-1 z-[100] max-h-[calc(100vh-8rem)] overflow-y-auto">
-								<button onclick={() => { activeMenu = null; goto('/drive'); }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)]">Back to Drive</button>
+								<button onclick={() => { activeMenu = null; goto(driveHref); }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)]">Back to Drive</button>
 								{#if onFindInFiles}
 									<button onclick={() => { activeMenu = null; onFindInFiles?.(); }} class="w-full text-left px-4 py-1.5 text-sm hover:bg-[var(--theme-border)] flex items-center justify-between gap-2"><span class="flex items-center gap-2"><Icon icon="mdi:file-search-outline" class="text-base" /> Find in Files</span><span class="text-xs opacity-60">{shortcutText($keybindsStore.findInFiles)}</span></button>
 								{/if}
@@ -444,7 +448,7 @@
 {/if}
 
 {#if canEdit}
-	<InsertDialogs {projectId} {imageLibrary} imageFormat={isLatexFile ? latexImageFormat : typstImageFormat} {activePath} />
+	<InsertDialogs {projectId} {imageLibrary} {dataFiles} imageFormat={isMarkdownPath(activePath) ? markdownImageFormat : isLatexFile ? latexImageFormat : typstImageFormat} {activePath} />
 {/if}
 
 {#if showCitations}

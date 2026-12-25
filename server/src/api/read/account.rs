@@ -6,7 +6,8 @@ use serde::Serialize;
 
 use super::{database_error, not_found};
 use crate::accounts::storage::{quota_for, usage_for, StorageUsage};
-use crate::api::authentication::{authenticate, effective_rate_limit, scopes_from_text, ApiCaller, ApiScope};
+use crate::api::authentication::{authenticate, authenticate_any, effective_rate_limit, scopes_from_text, ApiCaller, ApiScope};
+use crate::api::key_items::KeyItem;
 use crate::api::limits::{effective_limits, key_count, requests_today};
 use crate::db::sql;
 use crate::teams::handlers::user_teams;
@@ -25,7 +26,10 @@ pub struct KeySummary {
     pub name: String,
     pub prefix: String,
     pub scopes: Vec<&'static str>,
+    pub usable_scopes: Vec<&'static str>,
     pub expires_at: Option<String>,
+    pub include_shared: bool,
+    pub items: Option<Vec<KeyItem>>,
 }
 
 #[derive(Serialize)]
@@ -88,7 +92,7 @@ async fn active_space(state: &AppState, caller: &ApiCaller, username: &str) -> R
 }
 
 pub async fn get_account(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<AccountView>, Response> {
-    let caller = authenticate(&state, &headers, ApiScope::Read).await?;
+    let caller = authenticate_any(&state, &headers, &ApiScope::ALL).await?;
     let (username,) = sqlx::query_as::<_, (String,)>(sql("SELECT username FROM users WHERE id = $1"))
         .bind(&caller.user_id)
         .fetch_optional(&state.db)
@@ -98,12 +102,13 @@ pub async fn get_account(State(state): State<AppState>, headers: HeaderMap) -> R
 
     let key = caller_key(&state, &caller).await?;
     let space = active_space(&state, &caller, &username).await?;
+    let usable_scopes = caller.scopes.iter().map(|scope| scope.as_str()).collect();
     let scopes = scopes_from_text(&key.scopes).into_iter().map(ApiScope::as_str).collect();
     Ok(Json(AccountView {
         id: caller.user_id,
         username,
         space,
-        key: KeySummary { name: key.name, prefix: key.prefix, scopes, expires_at: key.expires_at },
+        key: KeySummary { name: key.name, prefix: key.prefix, scopes, usable_scopes, expires_at: key.expires_at, include_shared: caller.include_shared, items: caller.items.map(|items| items.chosen) },
     }))
 }
 

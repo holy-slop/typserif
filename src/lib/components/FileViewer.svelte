@@ -1,5 +1,6 @@
 <script lang="ts">
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
+    import FileContentView from '#lib/components/file-view/FileContentView.svelte';
     import type { PreviewKind } from '#lib/ts/drive/file-preview';
 
     let { url, name, kind, zoom = 1, pdfClass = 'max-w-5xl rounded-lg' }: {
@@ -11,6 +12,12 @@
     } = $props();
 
     let imageFailed = $state(false);
+
+    async function readFile() {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('The file could not be read.');
+        return new Uint8Array(await response.arrayBuffer());
+    }
 </script>
 
 {#if kind === 'image' && !imageFailed}
@@ -26,6 +33,8 @@
     </div>
 {:else if kind === 'pdf'}
     <iframe src={url} title={name} class="w-full h-full bg-white {pdfClass}"></iframe>
+{:else if kind === 'table' || kind === 'document'}
+    <FileContentView {name} loadBytes={readFile} />
 {:else}
     <div class="flex flex-col items-center gap-4 text-center opacity-80">
         <Icon icon="mdi:file-eye-outline" class="text-6xl" />

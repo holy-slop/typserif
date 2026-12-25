@@ -17,11 +17,14 @@ export function consumingKey(command: (view: EditorView) => unknown): EditorComm
     };
 }
 
-/** Runs the given commands when their configured shortcut is pressed in this editor's text area. */
-export function editorShortcuts(commands: Partial<Record<KeybindActionId, EditorCommand>>): Extension {
+/**
+ * Runs the given commands when their configured shortcut is pressed in this editor's text area. With `first`, they run
+ * before other commands for the same key, which then get the key when these return false.
+ */
+export function editorShortcuts(commands: Partial<Record<KeybindActionId, EditorCommand>>, { first = false } = {}): Extension {
     return ViewPlugin.define((view) => {
         const unregisters = Object.entries(commands).map(([id, command]) =>
-            registerShortcut(id as KeybindActionId, () => command(view), { within: () => view.contentDOM })
+            registerShortcut(id as KeybindActionId, () => command(view), { within: () => view.contentDOM, first })
         );
         return {
             destroy() {

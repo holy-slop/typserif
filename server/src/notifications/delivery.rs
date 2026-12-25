@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use sqlx::FromRow;
 
+use super::item_names::ItemNames;
 use super::settings::{self, EmailTiming};
 use super::{mark_emailed, NotificationKind};
 use crate::db::sql;
@@ -30,33 +31,7 @@ pub struct StoredNotification {
 pub const SELECT_NOTIFICATIONS: &str =
     "SELECT id, user_id, kind, item_kind, item_id, file_id, comment_id, actor_id, preview, created_at, read_at FROM notifications";
 
-async fn name_of(state: &AppState, statement: &'static str, id: &str) -> Option<(String, Option<String>)> {
-    sqlx::query_as::<_, (String, Option<String>)>(sql(statement)).bind(id).fetch_optional(&state.db).await.ok().flatten()
-}
-
-pub async fn item_name_and_path(state: &AppState, notification: &StoredNotification) -> (String, String) {
-    if notification.item_kind == "project" {
-        let name = name_of(state, "SELECT name, NULL FROM projects WHERE id = $1", &notification.item_id).await.map(|(name, _)| name);
-        let mut path = format!("/project/{}", notification.item_id);
-        if let Some(file_id) = &notification.file_id {
-            path.push_str(&format!("?file={file_id}"));
-            if let Some(comment_id) = &notification.comment_id {
-                path.push_str(&format!("&comment={comment_id}"));
-            }
-        }
-        return (name.unwrap_or_else(|| "a project".to_string()), path);
-    }
-    let found = name_of(state, "SELECT title, language FROM documents WHERE id = $1", &notification.item_id).await;
-    let is_drawing = found.as_ref().is_some_and(|(_, language)| language.as_deref() == Some("drawing"));
-    let base = if is_drawing { "/drawing" } else { "/doc" };
-    let mut path = format!("{base}/{}", notification.item_id);
-    if let Some(comment_id) = &notification.comment_id {
-        path.push_str(&format!("?comment={comment_id}"));
-    }
-    (found.map(|(title, _)| title).unwrap_or_else(|| "a document".to_string()), path)
-}
-
-pub async fn actor_name(state: &AppState, actor_id: Option<&str>) -> String {
+async fn actor_name(state: &AppState, actor_id: Option<&str>) -> String {
     let Some(actor_id) = actor_id else { return "Someone".to_string() };
     sqlx::query_as::<_, (String,)>(sql("SELECT username FROM users WHERE id = $1"))
         .bind(actor_id)
@@ -80,7 +55,7 @@ pub fn summary(kind: &str, actor: &str, item: &str) -> String {
 }
 
 async fn describe(state: &AppState, notification: &StoredNotification) -> NotificationEmail {
-    let (item, path) = item_name_and_path(state, notification).await;
+    let (item, path) = ItemNames::load(state, std::slice::from_ref(notification)).await.name_and_path(notification);
     let actor = actor_name(state, notification.actor_id.as_deref()).await;
     let line = summary(&notification.kind, &actor, &format!("\"{item}\""));
     NotificationEmail { subject: line.clone(), summary: line, preview: notification.preview.clone(), link: crate::http::site_url::link(&path) }

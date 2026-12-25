@@ -186,6 +186,7 @@ async fn invite(
         return Err((StatusCode::BAD_REQUEST, "Role must be viewer, suggester or editor".to_string()));
     }
 
+    crate::sharing::invitation_limit::check(inviter_id)?;
     let invited_user_id = crate::accounts::lookup::shareable_user_id(state, &payload.email).await?;
 
     if invited_user_id == owner_id {

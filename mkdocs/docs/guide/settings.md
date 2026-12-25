@@ -23,7 +23,7 @@ Changing your password signs you out of your other browsers.
 - **Active sessions** lists every browser signed in to your account. Sign out of one, or **Sign out everywhere else**. Documents open in those browsers are disconnected at once.
 - **Connected accounts** lets you link or unlink Google, GitHub or your organization's sign-in. You always need at least one way left to sign in.
 
-**App passwords** let programs that cannot use your normal sign-in, such as a [WebDAV drive](drive.md#opening-the-drive-as-a-network-drive-webdav), reach your files. Each password is shown once; revoke it when you stop using that program.
+**App passwords** let programs that cannot use your normal sign-in, such as a [WebDAV drive](drive.md#opening-the-drive-as-a-network-drive-webdav), reach your files. Each password is shown once; revoke it when you stop using that program. Resetting a forgotten password by email also deletes your app passwords and API keys.
 
 ## Appearance
 
@@ -100,7 +100,7 @@ The **Trash** card shows how many items are in your trash and how long they are 
 - **New backup** sends a ZIP of your drive or a team's drive to another place every day or week, and keeps the last few, deleting older ones it made:
     - **WebDAV**, such as a Nextcloud or ownCloud folder or a NAS. Use the folder's WebDAV address and an app password.
     - **S3-compatible** storage, such as Amazon S3, Backblaze B2, Cloudflare R2 or MinIO, with an access key.
-- **Back up now** runs one straight away; the list shows when each backup last ran and whether it worked. Passwords and keys are stored encrypted.
+- **Back up now** runs one straight away; the list shows when each backup last ran and whether it worked. Passwords and keys are stored encrypted. Enter them again when you change the address, bucket or username.
 - Addresses on private networks are refused unless your administrator allows them with `REMOTE_URLS_ALLOW_PRIVATE`.
 
 ## Public links

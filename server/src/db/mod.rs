@@ -45,6 +45,16 @@ pub async fn server_version(pool: &AnyPool) -> Option<String> {
         .map(|(version,)| version)
 }
 
+#[cfg(test)]
+pub async fn test_pool(folder: &std::path::Path) -> AnyPool {
+    sqlx::any::install_default_drivers();
+    let _ = ACTIVE_DIALECT.set(Dialect::Sqlite);
+    let address = format!("sqlite://{}?mode=rwc", folder.join("test.db").display());
+    let pool = AnyPoolOptions::new().max_connections(Dialect::Sqlite.max_connections()).connect(&address).await.expect("the test database opens");
+    migrate::migrate(&pool, Dialect::Sqlite).await.expect("the test schema is created");
+    pool
+}
+
 pub async fn init_db() -> AnyPool {
     sqlx::any::install_default_drivers();
 

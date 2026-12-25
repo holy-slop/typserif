@@ -187,9 +187,9 @@ async fn write_project_file(state: &AppState, project: &Project, path: &str, tex
         Some((_, kind, _)) if kind != "text" => return Err((StatusCode::BAD_REQUEST, format!("{path} is not a text file"))),
         Some((file_id, _, content)) => {
             let room = live_documents::project_file_room(&project.id, &file_id);
-            let previous_size = content.as_ref().map(Vec::len).unwrap_or(0) as i64;
+            let previous_length = decode_text_blob(content.as_deref().unwrap_or_default()).len() as i64;
+            crate::accounts::storage::ensure_room(state, &project.owner_id, text.len() as i64 - previous_length).await?;
             let blob = live_documents::store_text(state, &room, content.as_deref(), text).await;
-            crate::accounts::storage::ensure_room(state, &project.owner_id, blob.len() as i64 - previous_size).await?;
             sqlx::query(sql("UPDATE project_files SET content = $1, updated_at = $2 WHERE id = $3 AND project_id = $4"))
                 .bind(&blob)
                 .bind(crate::db::timestamp_now())

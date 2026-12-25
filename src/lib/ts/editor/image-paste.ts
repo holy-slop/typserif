@@ -39,7 +39,8 @@ async function uploadAndInsert(view: EditorView, files: File[], position: number
         try {
             lines.push(format.build(await library.upload(named), format.defaultWidth));
         } catch (error) {
-            lines.push(`// ${named.name}: ${(error as Error).message || 'upload failed'}`);
+            const problem = `${named.name}: ${(error as Error).message || 'upload failed'}`;
+            lines.push(format.isMarkdown ? `<!-- ${problem} -->` : `// ${problem}`);
         }
     }
     const range = placeholderRange(view, marker, position);

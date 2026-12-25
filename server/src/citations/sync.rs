@@ -125,6 +125,9 @@ async fn library_items(state: &AppState, record: &SyncRecord) -> Result<Vec<serd
 }
 
 async fn zotero_items(state: &AppState, record: &SyncRecord, acting_user_id: &str) -> Result<Vec<serde_json::Value>, ApiError> {
+    if editable_target(state, record.kind, &record.item_id, &Some(record.created_by.clone())).await.is_err() {
+        return Err((StatusCode::FORBIDDEN, "The person who set up this sync can no longer edit this item. Remove the sync and set it up again".to_string()));
+    }
     let account = require_credentials(state, &record.created_by).await.map_err(|(status, message)| match status {
         StatusCode::PRECONDITION_FAILED if record.created_by != acting_user_id => {
             (status, "The person who set up this sync has disconnected Zotero".to_string())

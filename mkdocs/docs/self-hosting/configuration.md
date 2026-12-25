@@ -35,6 +35,7 @@ Only `COOKIE_SECRET` and `PUBLIC_URL` matter for most installs. Everything else 
 | `HOST` | `0.0.0.0` | The address Typserif listens on. The default accepts IPv4 only. Set `::` to turn on IPv6, which on Linux normally accepts IPv4 too. |
 | `PORT` | `3000` | The port Typserif listens on inside the container. |
 | `RUST_LOG` | `server=debug,tower_http=debug` | How much is written to the logs. `info` is quieter. |
+| `LOG_FORMAT` | `readable` | How log lines look. `full` adds exact times and module names, for log tools. Set `NO_COLOR=1` to leave out colors. |
 | `STATIC_DIR` | `/app/build` | Where the web app files are. Only change this outside Docker. |
 
 ## Database
@@ -79,7 +80,7 @@ See [Sign-in and single sign-on](sign-in.md).
 | `OIDC_<NAME>_TRUST_EMAIL` | `true` treats emails from this provider as confirmed even if it does not say so. Only for providers you control. Such emails can create new accounts but are never matched to an existing account; people connect the provider from **Settings** instead. |
 | `OIDC_<NAME>_TOKEN_AUTH` | `post` if the provider expects the secret in the request body. |
 | `OIDC_<NAME>_REGISTRATION_URL` | Sign-up page for this provider. `{redirect_url}` and `{client_id}` are filled in. See [Registration through a provider](sign-in.md#registration-through-a-provider). |
-| `SSO_REGISTRATION_PROVIDER` | Name of a provider with a registration URL, such as `company`. Its sign-up button is shown even when public registration is off, and accounts are always created at first sign-in. **Site Settings** can change it. |
+| `SSO_REGISTRATION_PROVIDER` | Name of a provider with a registration URL, such as `company`. Its sign-up button is shown even when public registration is off, and this provider always creates accounts at first sign-in. **Site Settings** can change it. |
 | `SSO_AUTO_CREATE_ACCOUNTS` | `true` creates an account when someone signs in with a provider and no account uses their email. **Site Settings** can change it. |
 
 `<NAME>` is the provider name in capitals, with dashes turned into underscores: `my-sso` becomes `OIDC_MY_SSO_ISSUER`.

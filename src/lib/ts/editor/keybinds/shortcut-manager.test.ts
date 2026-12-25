@@ -110,6 +110,26 @@ describe('shortcut manager', () => {
         assert.equal(save.calls.count, 0);
     });
 
+    test('a handler marked first runs before a newer one and hands the key on when it declines', () => {
+        const labels = counter(false);
+        const language = counter();
+        register('goToDefinition', labels.handler, { ...editorScope, first: true });
+        register('goToDefinition', language.handler, editorScope);
+        assert.equal(press('F12').prevented, true);
+        assert.equal(labels.calls.count, 1);
+        assert.equal(language.calls.count, 1);
+    });
+
+    test('a handler marked first keeps the key when it handles it', () => {
+        const labels = counter();
+        const language = counter();
+        register('goToDefinition', labels.handler, { ...editorScope, first: true });
+        register('goToDefinition', language.handler, editorScope);
+        press('F12');
+        assert.equal(labels.calls.count, 1);
+        assert.equal(language.calls.count, 0);
+    });
+
     test('rebinding applies without re-registering', () => {
         const bold = counter();
         register('bold', bold.handler, editorScope);

@@ -41,7 +41,7 @@
             <div class="min-w-0 flex-1 leading-tight">
                 <p class="truncate text-[13px] font-semibold text-[var(--color-ink)]">{comment.author?.name ?? 'Someone'}</p>
                 <p class="mt-0.5 text-[11px] text-[var(--color-ink-muted)]">
-                    {formatTimestamp(comment.created_at)}{comment.updated_at ? ' · edited' : ''}
+                    {formatTimestamp(comment.created_at)}{comment.updated_at ? ' · edited' : ''}{comment.via_key ? ` · via ${comment.via_key}` : ''}
                 </p>
             </div>
             {#if !editing}

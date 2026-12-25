@@ -74,6 +74,14 @@ pub async fn revoke_all_devices(state: &AppState, user_id: &str) -> Result<(), s
     Ok(())
 }
 
+pub async fn is_active(state: &AppState, device_token_id: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_as::<_, (String,)>(sql("SELECT id FROM device_tokens WHERE id = $1"))
+        .bind(device_token_id)
+        .fetch_optional(&state.db)
+        .await
+        .map(|token| token.is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,6 +1,6 @@
 <script lang="ts">
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
-    import { exportFormatsFor, exportSavedItem, type ExportFormat } from '#lib/ts/preview/typst-api';
+    import { exportFormatsFor, exportSavedItem, formatName, type ExportFormat } from '#lib/ts/preview/typst-api';
 
     let { kind, id, name, onstart, isLatex = false }: {
         kind: 'document' | 'project';
@@ -13,8 +13,8 @@
     function exportAs(event: MouseEvent, format: ExportFormat) {
         event.stopPropagation();
         onstart();
-        exportSavedItem(kind, id, format, name).catch(() => {
-            alert(`Could not export ${name} as ${format.toUpperCase()}. Open it to see any errors.`);
+        exportSavedItem(kind, id, format, name).catch((error) => {
+            alert(`Could not export ${name} as ${formatName(format)}.\n\n${error.message}`);
         });
     }
 </script>

@@ -125,6 +125,6 @@ Packages published under a team's namespace belong to the team. See [A team's na
 
 ## Deleting a package
 
-The owner of a package, and administrators, can delete it along with all of its versions. For a team's package, open the team first; owners, admins and members can delete it. Documents that import it will stop compiling, so check first.
+The owner of a package, and administrators, can delete it along with all of its versions. For a team's package, open the team first; owners, admins and members can delete it. Documents that import it will stop compiling, so check first. A deleted version number cannot be published again under the same name; use a new version.
 
 Your administrator may limit who can publish, how big packages can be and how many versions they keep. See [Packages for administrators](../admin/packages.md).

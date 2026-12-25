@@ -215,37 +215,41 @@ pub async fn pull(
     Person(person_id): Person,
     Json(payload): Json<PullRequest>,
 ) -> Result<Json<PullResponse>, ApiError> {
-    let access = editable_project(&state, &project_id, &user_id).await?;
-    let link = require_link(&state, &project_id).await?;
-    load_policy(&state).await.check_provider(link.provider)?;
-    check_rate(&user_id)?;
-    let _guard = lock_project(&project_id)?;
+    Ok(Json(pull_project(&state, &project_id, &user_id, &person_id, payload.resolution.unwrap_or_default()).await?))
+}
 
-    let repo = link.remote(&person_id)?;
+pub async fn pull_project(state: &AppState, project_id: &str, user_id: &str, person_id: &str, resolution: Resolution) -> Result<PullResponse, ApiError> {
+    let access = editable_project(state, project_id, user_id).await?;
+    let link = require_link(state, project_id).await?;
+    load_policy(state).await.check_provider(link.provider)?;
+    check_rate(user_id)?;
+    let _guard = lock_project(project_id)?;
+
+    let repo = link.remote(person_id)?;
     let head = remote::head(&repo).await?;
     if link.base_commit.as_deref() == Some(head.as_str()) {
         let outcome = PullOutcome { applied: true, ..PullOutcome::default() };
-        return Ok(Json(PullResponse { link: link.view(access.is_owner, &person_id), outcome }));
+        return Ok(PullResponse { link: link.view(access.is_owner, person_id), outcome });
     }
 
     let rules = link.rules();
     let entries = remote::list_files(&repo, &head).await?;
     let outcome = pull_into_project(
-        &state,
+        state,
         PullInput {
             project: &access.project,
             link: &link,
             head: &head,
             entries,
-            local: local_files::load(&state, &project_id, &rules).await?,
-            snapshot: snapshot::load(&state, &project_id).await?,
-            resolution: payload.resolution.unwrap_or_default(),
+            local: local_files::load(state, project_id, &rules).await?,
+            snapshot: snapshot::load(state, project_id).await?,
+            resolution,
             remove_local_only: false,
-            user_id: &person_id,
+            user_id: person_id,
         },
     )
     .await?;
 
-    let link = require_link(&state, &project_id).await?;
-    Ok(Json(PullResponse { link: link.view(access.is_owner, &person_id), outcome }))
+    let link = require_link(state, project_id).await?;
+    Ok(PullResponse { link: link.view(access.is_owner, person_id), outcome })
 }

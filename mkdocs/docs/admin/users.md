@@ -6,9 +6,9 @@
 
 - **Grant or revoke** administrator rights.
 - **Mark the email** as confirmed or not.
-- **Temporary password**, for example when someone forgot theirs and email is not set up. Typserif creates a random password and shows it once. It works for one sign-in within 72 hours (change this in [Authentication](security.md#authentication)), and the user must choose a new password right away. It replaces their old password and signs them out everywhere. Their two-factor authentication stays on.
+- **Temporary password**, for example when someone forgot theirs and email is not set up. Typserif creates a random password and shows it once. It works for one sign-in within 72 hours (change this in [Authentication](security.md#authentication)), and the user must choose a new password right away. It replaces their old password and signs them out everywhere, including app passwords and API keys. Their two-factor authentication stays on.
 - **Turn off two-factor** for someone who lost their authenticator app and backup codes.
-- **Sign out everywhere**, ending every browser session they have.
+- **Sign out everywhere**, ending every browser session and device, and deleting their app passwords and API keys.
 - **Delete** the account and everything it owns, including its packages and uploaded files. Teams they owned pass to another member, or are deleted if nobody else is in them.
 
 **Create** adds a new account with a username and email, optionally as an administrator, and shows a temporary password for it. This works even when public sign-up is off.

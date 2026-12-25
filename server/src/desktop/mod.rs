@@ -25,10 +25,12 @@ pub mod link_codes;
 pub mod projects;
 pub mod folders;
 pub mod documents;
+pub mod document_files;
 pub mod drawings;
 pub mod files;
 pub mod packages;
 pub mod spaces;
+pub mod sync_list;
 pub mod tokens;
 
 use spaces::{readable_space, writable_space};
@@ -59,7 +61,8 @@ pub struct ServerVersionInfo {
     pub features: Vec<&'static str>,
 }
 
-const DESKTOP_FEATURES: [&str; 5] = ["drawings", "references", "fonts", "renames", "drawing-scenes"];
+const DESKTOP_FEATURES: [&str; 9] =
+    ["drawings", "references", "fonts", "renames", "drawing-scenes", "file-replace", "teams", "content-tools", "sync-list"];
 
 pub async fn version_info() -> Json<ServerVersionInfo> {
     Json(ServerVersionInfo {

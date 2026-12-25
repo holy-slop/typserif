@@ -33,18 +33,22 @@ pub async fn list_changes(
     SignedInUser(user_id): SignedInUser,
     Person(person_id): Person,
 ) -> Result<Json<ChangesView>, ApiError> {
-    let access = editable_project(&state, &project_id, &user_id).await?;
-    let link = require_link(&state, &project_id).await?;
-    load_policy(&state).await.check_provider(link.provider)?;
-    check_rate(&user_id)?;
-    let _guard = lock_project(&project_id)?;
+    Ok(Json(project_changes(&state, &project_id, &user_id, &person_id).await?))
+}
 
-    let repo = link.remote(&person_id)?;
+pub async fn project_changes(state: &AppState, project_id: &str, user_id: &str, person_id: &str) -> Result<ChangesView, ApiError> {
+    let access = editable_project(state, project_id, user_id).await?;
+    let link = require_link(state, project_id).await?;
+    load_policy(state).await.check_provider(link.provider)?;
+    check_rate(user_id)?;
+    let _guard = lock_project(project_id)?;
+
+    let repo = link.remote(person_id)?;
     let rules = link.rules();
     let head = remote::head(&repo).await?;
     let behind = link.base_commit.as_deref() != Some(head.as_str());
-    let saved = snapshot::load(&state, &project_id).await?;
-    let local_changed = local_changes(&local_files::load(&state, &project_id, &rules).await?, &saved, &rules);
+    let saved = snapshot::load(state, project_id).await?;
+    let local_changed = local_changes(&local_files::load(state, project_id, &rules).await?, &saved, &rules);
     let remote_changed = if behind {
         remote_changes(&remote::list_files(&repo, &head).await?, &saved, &rules)
     } else {
@@ -52,12 +56,12 @@ pub async fn list_changes(
     };
     let conflicts = local_changed.keys().filter(|path| remote_changed.contains_key(*path)).cloned().collect();
 
-    Ok(Json(ChangesView {
-        link: link.view(access.is_owner, &person_id),
+    Ok(ChangesView {
+        link: link.view(access.is_owner, person_id),
         head,
         behind,
         local: as_list(&local_changed),
         remote: as_list(&remote_changed),
         conflicts,
-    }))
+    })
 }

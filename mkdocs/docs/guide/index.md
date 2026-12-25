@@ -43,6 +43,12 @@ This guide explains everything you can do in Typserif, one topic at a time. You 
 | [Git sync](git.md) | Linking a project to a Git repository, pulling changes and pushing your own as commits. |
 | [Typserif Desktop](desktop.md) | The desktop app that keeps your documents on your computer. |
 
+## AI apps
+
+| Page | What it covers |
+|---|---|
+| [Typserif MCP](mcp.md) | Connecting Claude, ChatGPT, Codex or Gemini to your documents, and choosing what they may do. |
+
 ## Account
 
 | Page | What it covers |

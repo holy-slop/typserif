@@ -7,6 +7,20 @@ use crate::AppState;
 
 const MAX_USERNAME_ATTEMPTS: u32 = 50;
 
+fn matching_problem(profile: &ExternalProfile, account_is_verified: bool, provider_name: &str) -> Option<String> {
+    if !profile.can_match_existing_account {
+        return Some(format!(
+            "An account already uses this email address. Sign in to it another way and connect {provider_name} in Settings."
+        ));
+    }
+    if !account_is_verified {
+        return Some(
+            "An account already uses this email address, but the address was never verified. Reset its password, or ask an administrator for help.".to_string(),
+        );
+    }
+    None
+}
+
 async fn identity_owner(state: &AppState, provider_id: &str, subject: &str) -> Result<Option<String>, String> {
     sqlx::query_as::<_, (String,)>(sql("SELECT user_id FROM user_identities WHERE provider = $1 AND subject = $2"))
         .bind(provider_id)
@@ -100,21 +114,14 @@ pub async fn resolve_account(
     };
 
     if let Some(user) = lookup::user_by_email(state, email).await.map_err(|(_, message)| message)? {
-        if !profile.can_match_existing_account {
-            return Err(format!(
-                "An account already uses this email address. Sign in to it another way and connect {} in Settings.",
-                provider.name
-            ));
+        if let Some(problem) = matching_problem(profile, user.email_verified != 0, &provider.name) {
+            return Err(problem);
         }
         attach_identity(state, &user.id, &provider.id, profile).await?;
-        let _ = sqlx::query(sql("UPDATE users SET email_verified = 1 WHERE id = $1"))
-            .bind(&user.id)
-            .execute(&state.db)
-            .await;
         return Ok(user.id);
     }
 
-    if !settings.creates_accounts() {
+    if !settings.creates_accounts_for(&provider.id) {
         return Err("No account uses this email address. Ask an administrator to create one for you.".to_string());
     }
     create_account(state, provider, profile, email).await
@@ -125,5 +132,28 @@ pub async fn link_to_user(state: &AppState, user_id: &str, provider: &ProviderCo
         Some(owner) if owner == user_id => Ok(()),
         Some(_) => Err(format!("This {} account is already connected to another user", provider.name)),
         None => attach_identity(state, user_id, &provider.id, profile).await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{matching_problem, ExternalProfile};
+
+    fn profile(can_match_existing_account: bool) -> ExternalProfile {
+        ExternalProfile {
+            subject: "subject".to_string(),
+            email: Some("person@example.com".to_string()),
+            email_verified: true,
+            can_match_existing_account,
+            preferred_username: None,
+            display_name: None,
+        }
+    }
+
+    #[test]
+    fn only_verified_accounts_are_matched() {
+        assert!(matching_problem(&profile(true), true, "Company").is_none());
+        assert!(matching_problem(&profile(true), false, "Company").is_some());
+        assert!(matching_problem(&profile(false), true, "Company").is_some());
     }
 }

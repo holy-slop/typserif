@@ -52,7 +52,7 @@ fn lower_thread_priority() {
 
 async fn compile_in_background(input: ProjectInput, key: Option<String>, target: String, low_priority: bool) -> bool {
     let Some(permit) = crate::compile::limits::try_acquire_background() else {
-        tracing::info!("Warm-up: skipped {target}, every compile slot is in use");
+        tracing::info!("Skipped {target}, every compile slot is in use");
         return false;
     };
     let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -69,13 +69,13 @@ async fn compile_in_background(input: ProjectInput, key: Option<String>, target:
                 preview::store::save(&key, &target, &svgs, &stats, &notes, today);
             }
         }
-        tracing::info!("Warm-up: compiled {target} in {} ms{}", started.elapsed().as_millis(), if ok { "" } else { " (with errors)" });
+        tracing::info!("Compiled {target} in {} ms{}", started.elapsed().as_millis(), if ok { "" } else { " (with errors)" });
         let _ = sender.send(ok);
     });
     match spawned {
         Ok(_) => receiver.await.unwrap_or(false),
         Err(error) => {
-            tracing::warn!("Warm-up: cannot start a compile thread: {error}");
+            tracing::warn!("Cannot start a compile thread: {error}");
             false
         }
     }
@@ -139,7 +139,7 @@ async fn recent_targets(state: &AppState, settings: &WarmUpSettings) -> Vec<(Str
 pub fn spawn_start_up_warm_up(state: AppState) {
     let settings = WarmUpSettings::from_environment();
     if settings.count == 0 {
-        tracing::info!("Warm-up: turned off (TYPST_WARMUP_COUNT=0)");
+        tracing::info!("Turned off (TYPST_WARMUP_COUNT=0)");
         return;
     }
     tokio::spawn(async move {
@@ -147,7 +147,7 @@ pub fn spawn_start_up_warm_up(state: AppState) {
         let started = Instant::now();
         let queue = Arc::new(Mutex::new(recent_targets(&state, &settings).await));
         let total = queue.lock().map(|queue| queue.len()).unwrap_or(0);
-        tracing::info!("Warm-up: compiling {total} recently edited projects and documents, {} at a time", settings.parallel);
+        tracing::info!("Compiling {total} recently edited projects and documents, {} at a time", settings.parallel);
         let workers: Vec<_> = (0..settings.parallel.min(total.max(1)))
             .map(|_| {
                 let state = state.clone();
@@ -161,7 +161,7 @@ pub fn spawn_start_up_warm_up(state: AppState) {
                         };
                         let budget = cache_memory_budget() / 10 * 7;
                         if crate::compile::compiler::resident_bytes().is_some_and(|rss| rss > budget) {
-                            tracing::info!("Warm-up: stopped, the server already uses 70 % of its memory budget");
+                            tracing::info!("Stopped, the server already uses 70 % of its memory budget");
                             break;
                         }
                         if warm_up_one(&state, &target, owner).await {
@@ -176,7 +176,7 @@ pub fn spawn_start_up_warm_up(state: AppState) {
         for worker in workers {
             warmed += worker.await.unwrap_or(0);
         }
-        tracing::info!("Warm-up: {warmed} of {total} warmed in {} ms", started.elapsed().as_millis());
+        tracing::info!("Compiled {warmed} of {total} in {} ms", started.elapsed().as_millis());
     });
 }
 

@@ -33,5 +33,5 @@ pub async fn forget_deleted(state: &AppState) {
         }
     })
     .await;
-    tracing::info!("Preview store: dropped the previews of {count} deleted documents and projects");
+    tracing::info!("Dropped the previews of {count} deleted documents and projects");
 }

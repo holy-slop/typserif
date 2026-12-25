@@ -50,7 +50,7 @@
 <div class="fixed inset-0 z-[200] flex flex-col bg-black/90" role="dialog" aria-modal="true" aria-label={`Preview of ${currentFile.name}`}>
     <header class="flex items-center gap-3 px-4 py-3 text-white">
         {@render toolbarButton('mdi:close', 'Close preview', onClose)}
-        <Icon icon={previewKind === 'pdf' ? 'mdi:file-pdf-box' : previewKind === 'image' ? 'mdi:image-outline' : 'mdi:file-outline'} class="text-2xl flex-shrink-0 {previewKind === 'pdf' ? 'text-red-400' : 'text-green-400'}" />
+        <Icon icon={previewKind === 'pdf' ? 'mdi:file-pdf-box' : previewKind === 'image' ? 'mdi:image-outline' : previewKind === 'table' ? 'mdi:table' : 'mdi:file-outline'} class="text-2xl flex-shrink-0 {previewKind === 'pdf' ? 'text-red-400' : 'text-green-400'}" />
         <h2 class="flex-1 min-w-0 truncate text-sm font-medium" title={currentFile.name}>{currentFile.name}</h2>
 
         {#if previewKind === 'image'}

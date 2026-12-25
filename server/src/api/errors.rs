@@ -1,9 +1,12 @@
+use std::collections::HashMap;
+
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
 use crate::compile::compiler::CompileFailure;
+use crate::compile::handlers::diagnostic_file;
 use crate::compile::render::{LatexProblem, RenderFailure};
 
 #[derive(Serialize)]
@@ -97,6 +100,25 @@ pub fn typst_error_report(source: Option<&str>, diagnostics: CompileFailure) -> 
                 message: diagnostic.message.to_string(),
                 severity: format!("{:?}", diagnostic.severity).to_lowercase(),
                 file: None,
+                line: position.map(|(line, _)| line),
+                column: position.map(|(_, column)| column),
+            }
+        })
+        .collect();
+    CompileErrorResponse::new("Typst", details)
+}
+
+pub fn typst_project_report(entrypoint: &str, sources: &HashMap<String, String>, diagnostics: CompileFailure) -> CompileErrorResponse {
+    let details = diagnostics
+        .into_iter()
+        .map(|(diagnostic, range)| {
+            let file = diagnostic_file(&diagnostic);
+            let source = file.as_ref().and_then(|path| sources.get(path));
+            let position = source.zip(range).map(|(text, range)| line_and_column(text, range.start));
+            CompileErrorDetail {
+                message: diagnostic.message.to_string(),
+                severity: format!("{:?}", diagnostic.severity).to_lowercase(),
+                file: file.filter(|path| path != entrypoint),
                 line: position.map(|(line, _)| line),
                 column: position.map(|(_, column)| column),
             }

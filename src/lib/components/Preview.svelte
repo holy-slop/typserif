@@ -221,6 +221,7 @@
 	});
 
 	onDestroy(() => {
+		renderer.clear();
 		previewPagesStore.set({ current: 0, total: 0 });
 		previewSvgsStore.set([]);
 	});
@@ -305,7 +306,7 @@
 						class:cursor-text={onPageDrag !== undefined}
 						style={page.size ? `width: ${page.size.width}px; aspect-ratio: ${page.size.width} / ${page.size.height};` : ''}
 					>
-						<div class="page-svg" {@attach showPage(page.element)}></div>
+						<div class="page-svg" {@attach showPage(page.content)}></div>
 						<PageMarkOverlay {marks} page={i + 1} />
 						{#each selection as box}
 							{#if box.page === i + 1}
@@ -394,6 +395,13 @@
 	@keyframes jump-marker {
 		from { opacity: 0.6; transform: scale(0.5); }
 		to { opacity: 0; transform: scale(2); }
+	}
+
+	:global(.preview-container .page-image) {
+		width: 100%;
+		height: auto;
+		display: block;
+		user-select: none;
 	}
 
 	:global(.preview-container svg) {

@@ -7,5 +7,6 @@ pub mod policy;
 pub mod publish;
 pub mod publishers;
 pub mod registry;
+mod retired;
 pub mod sharing;
 pub mod visibility;

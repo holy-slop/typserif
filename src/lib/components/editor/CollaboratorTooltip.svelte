@@ -24,6 +24,12 @@
 			<span class="font-normal opacity-70">(You)</span>
 		{/if}
 	</span>
+	{#if user.isApp}
+		<span class="flex items-center gap-1.5">
+			<Icon icon="mdi:connection" class="text-[13px] opacity-70" />
+			Connected app
+		</span>
+	{/if}
 	{#if mode}
 		<span class="flex items-center gap-1.5">
 			<span class="flex h-3.5 w-3.5 items-center justify-center rounded-full text-white {mode.colorClass}">

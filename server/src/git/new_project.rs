@@ -39,7 +39,7 @@ fn clean_name(name: &str) -> Result<String, ApiError> {
 }
 
 async fn load_project(state: &AppState, project_id: &str) -> Result<Project, ApiError> {
-    sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1"))
+    sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at FROM projects WHERE id = $1"))
         .bind(project_id)
         .fetch_one(&state.db)
         .await
@@ -65,10 +65,10 @@ async fn delete_project(state: &AppState, project_id: &str) {
     remote::forget_cache(project_id);
 }
 
-async fn link_and_import(state: &AppState, project: &Project, link: &GitLink, user_id: &str) -> Result<(), ApiError> {
-    let (preview, entries) = preview_import(state, &project.owner_id, user_id, &HashMap::new(), link, true).await?;
-    save_new_link(state, link, user_id).await?;
-    import_repository(state, project, link, &preview.commit, entries, true, user_id).await
+async fn link_and_import(state: &AppState, project: &Project, link: &GitLink, person_id: &str) -> Result<(), ApiError> {
+    let (preview, entries) = preview_import(state, &project.owner_id, person_id, &HashMap::new(), link, true).await?;
+    save_new_link(state, link, &project.owner_id).await?;
+    import_repository(state, project, link, &preview.commit, entries, true, person_id).await
 }
 
 pub async fn preview_new_project(
@@ -91,23 +91,27 @@ pub async fn import_new_project(
     SignedInUser(user_id): SignedInUser,
     Json(payload): Json<NewProjectRequest>,
 ) -> Result<Json<Project>, ApiError> {
+    Ok(Json(import_project(&state, &user_id, &user_id, payload).await?))
+}
+
+pub async fn import_project(state: &AppState, owner_id: &str, person_id: &str, payload: NewProjectRequest) -> Result<Project, ApiError> {
     let name = clean_name(&payload.name)?;
     let folder_id = payload.folder_id.filter(|folder_id| !folder_id.is_empty());
-    require_owned_folder(&state, &folder_id, &user_id).await?;
+    require_owned_folder(state, &folder_id, owner_id).await?;
 
     let project_id = Uuid::new_v4().to_string();
-    let link = link_for_user(&state, &project_id, &payload.link, &user_id, &user_id).await?;
+    let link = link_for_user(state, &project_id, &payload.link, owner_id, person_id).await?;
     require_host_key(&link)?;
-    load_policy(&state).await.check_provider(link.provider)?;
-    check_rate(&user_id)?;
+    load_policy(state).await.check_provider(link.provider)?;
+    check_rate(person_id)?;
     let _guard = lock_project(&project_id)?;
 
-    let project = insert_project(&state, &project_id, &user_id, &folder_id, &name).await?;
-    if let Err(error) = link_and_import(&state, &project, &link, &user_id).await {
-        delete_project(&state, &project_id).await;
+    let project = insert_project(state, &project_id, owner_id, &folder_id, &name).await?;
+    if let Err(error) = link_and_import(state, &project, &link, person_id).await {
+        delete_project(state, &project_id).await;
         return Err(error);
     }
 
-    notify_devices(&state, &user_id, DeviceEvent::structure()).await;
-    Ok(Json(load_project(&state, &project_id).await?))
+    notify_devices(state, owner_id, DeviceEvent::structure()).await;
+    load_project(state, &project_id).await
 }

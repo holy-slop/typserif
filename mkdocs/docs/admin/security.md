@@ -9,7 +9,7 @@
 | Password sign-in | On | When off, members must use single sign-on or email codes. Administrators can always use their password, followed by their two-factor code when it is on. |
 | Sign-in with email codes | On | Lets people sign in with a one-time code sent by email. Needs email. |
 | Registration provider | None | Shows a button on the registration page that opens this provider's sign-up page, even when public registration is off. Only providers with a registration URL can be chosen. See [Registration through a provider](../self-hosting/sign-in.md#registration-through-a-provider). |
-| Create accounts on first sign-in | Off | Makes a new account when someone signs in with a provider for the first time. Always on while a registration provider is chosen. |
+| Create accounts on first sign-in | Off | Makes a new account when someone signs in with a provider for the first time. The registration provider always does this, even when this is off. |
 | Require verified email | Off | People must confirm their email before they can sign in. Needs email. |
 | Single sign-on providers | On | Turn each provider on or off. Its redirect URL is listed for copying. |
 | Failed sign-ins before lockout | 5 | After this many wrong passwords, the account is locked for a while. `0` turns this off. |
@@ -25,6 +25,7 @@ At least one two-factor method must stay on, because administrators need two-fac
 Typserif also limits these, and the limits cannot be changed:
 
 - **Registration**: 15 attempts for one email address and 60 from one network address in an hour. Behind a reverse proxy, set `TRUST_PROXY_HEADERS` so people do not share one limit.
+- **Invitations**: each person can invite 100 people an hour, to items and teams together.
 - **Changing an email address** asks for the current password, unless the account has none. Wrong passwords there and when changing a password follow the lockout settings above.
 
 A warning appears here while `PUBLIC_URL` is not set.

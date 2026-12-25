@@ -4,19 +4,10 @@
     import { dangerButtonClass, formatDate, primaryButtonClass, secondaryButtonClass } from '#lib/ts/ui/settings';
     import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
     import SettingsCard from '#lib/components/settings/SettingsCard.svelte';
-    const apiUsageChart = () => import('#lib/components/settings/ApiUsageChart.svelte');
+    import ApiUsagePanel from '#lib/components/settings/api-keys/ApiUsagePanel.svelte';
     import { API_DOCS_URL } from '#lib/ts/site/links';
-    import { isExpired, keyFromCreated, scopeLabels, type ApiKey, type CreatedApiKey } from '#lib/ts/account/api-keys';
+    import { createKey, isExpired, keyFromCreated, scopeLabels, type ApiKey, type NewKeyRequest, type OwnLimits } from '#lib/ts/account/api-keys';
     import CreateKeyForm from '#lib/components/settings/api-keys/CreateKeyForm.svelte';
-
-    type OwnLimits = {
-        api_enabled: boolean;
-        rate_limit: number;
-        max_keys: number;
-        daily_quota: number;
-        key_count: number;
-        requests_today: number;
-    };
 
     let keys = $state<ApiKey[]>([]);
     let limits = $state<OwnLimits | null>(null);
@@ -32,6 +23,11 @@
 
     let atKeyLimit = $derived(limits ? keys.length >= limits.max_keys : false);
     let apiDisabled = $derived(limits ? !limits.api_enabled : false);
+    let keySummary = $derived.by(() => {
+        if (!limits) return undefined;
+        const today = limits.daily_quota > 0 ? `${limits.requests_today.toLocaleString()} of ${limits.daily_quota.toLocaleString()} requests today` : `${limits.requests_today.toLocaleString()} request${limits.requests_today === 1 ? '' : 's'} today`;
+        return `${keys.length} of ${limits.max_keys} keys · up to ${limits.rate_limit} requests per minute · ${today}`;
+    });
 
     async function loadAll() {
         loading = true;
@@ -47,7 +43,8 @@
         loading = false;
     }
 
-    function keyCreated(created: CreatedApiKey) {
+    async function create(request: NewKeyRequest) {
+        const created = await createKey(request);
         revealedKey = { key: created.key, name: created.name };
         copied = false;
         keys = [keyFromCreated(created), ...keys];
@@ -85,23 +82,19 @@
     onMount(loadAll);
 </script>
 
-{#snippet stat(label: string, value: string, hint: string)}
-    <div class="rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
-        <p class="text-xs font-medium uppercase tracking-wider text-[var(--color-ink-muted)]">{label}</p>
-        <p class="mt-1 text-2xl font-semibold text-[var(--color-ink)] tabular-nums">{value}</p>
-        <p class="mt-0.5 text-xs text-[var(--color-ink-muted)]">{hint}</p>
-    </div>
-{/snippet}
-
 <SettingsHeader
     title="API Keys"
-    description="Render Typst code or read your documents from your own scripts. Each key has its own scopes, expiry and rate limit."
+    description="Render, read and change your documents from your own scripts. Each key has its own permissions, expiry and rate limit."
     icon="mdi:key-outline"
 >
     {#snippet actions()}
         <a href={API_DOCS_URL} target="_blank" rel="noopener noreferrer" class={secondaryButtonClass}>
             <Icon icon="mdi:book-open-variant" class="text-base" />
             API docs
+        </a>
+        <a href="/connect" class={secondaryButtonClass}>
+            <Icon icon="mdi:connection" class="text-base" />
+            Connect an app
         </a>
         <button
             onclick={() => (showCreateForm = !showCreateForm)}
@@ -119,14 +112,6 @@
         <div class="flex items-start gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
             <Icon icon="mdi:lock-outline" class="mt-0.5 flex-shrink-0 text-lg" />
             <p>API access is turned off for your account. Existing keys will be rejected until an administrator enables it.</p>
-        </div>
-    {/if}
-
-    {#if limits}
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {@render stat('Rate limit', `${limits.rate_limit}`, 'requests per minute, per key')}
-            {@render stat('Keys', `${keys.length} / ${limits.max_keys}`, atKeyLimit ? 'Key limit reached' : 'keys in use')}
-            {@render stat('Today', limits.daily_quota > 0 ? `${limits.requests_today} / ${limits.daily_quota}` : `${limits.requests_today}`, limits.daily_quota > 0 ? 'requests used of daily quota' : 'requests, no daily quota')}
         </div>
     {/if}
 
@@ -155,16 +140,10 @@
     {/if}
 
     {#if showCreateForm && limits}
-        <CreateKeyForm maxRateLimit={limits.rate_limit} onCreated={keyCreated} />
+        <CreateKeyForm maxRateLimit={limits.rate_limit} allowedScopes={limits.scopes} allowShared={limits.allow_shared} onSubmit={create} />
     {/if}
 
-    <SettingsCard title="Usage" description="Requests across all of your keys, in UTC.">
-        {#await apiUsageChart() then chart}
-            <chart.default />
-        {/await}
-    </SettingsCard>
-
-    <SettingsCard title="Your keys">
+    <SettingsCard title="Your keys" description={keySummary}>
         {#if loadError}
             <p class="px-5 py-4 text-sm text-[var(--color-danger)]">{loadError}</p>
         {:else if loading}
@@ -172,7 +151,8 @@
         {:else if keys.length === 0}
             <div class="flex flex-col items-center px-5 py-12 text-center text-[var(--color-ink-muted)]">
                 <Icon icon="mdi:key-outline" class="mb-2 text-4xl opacity-50" />
-                <p class="text-sm">No API keys yet.</p>
+                <p class="text-sm font-medium text-[var(--color-ink)]">No API keys yet</p>
+                <p class="mt-1 max-w-sm text-xs">Create a key to use Typserif from your own scripts. Your usage shows up here afterwards.</p>
             </div>
         {:else}
             {#each keys as key (key.id)}
@@ -186,6 +166,12 @@
                             {#each scopeLabels(key.scopes) as scope (scope)}
                                 <span class="rounded bg-[var(--color-surface-sunken)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--color-ink-muted)]">{scope}</span>
                             {/each}
+                            {#if key.include_shared}
+                                <span class="rounded bg-[var(--color-surface-sunken)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--color-ink-muted)]">Shared items</span>
+                            {/if}
+                            {#if key.limited_items}
+                                <span class="rounded bg-[var(--color-surface-sunken)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--color-ink-muted)]">Chosen items only</span>
+                            {/if}
                             {#if isExpired(key.expires_at)}
                                 <span class="rounded bg-[var(--color-danger)]/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--color-danger)]">Expired</span>
                             {/if}
@@ -217,4 +203,8 @@
             {/each}
         {/if}
     </SettingsCard>
+
+    {#if keys.length > 0}
+        <ApiUsagePanel {keys} />
+    {/if}
 </div>

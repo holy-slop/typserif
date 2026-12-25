@@ -1,11 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-#[derive(Debug, Serialize, Deserialize, FromRow)]
-pub struct UsagePoint {
-    pub date: String,
-    pub count: i64,
-}
+use crate::api::key_items::KeyItem;
 
 #[derive(Debug, Serialize, Deserialize, FromRow)]
 pub struct ApiKeyView {
@@ -17,6 +13,8 @@ pub struct ApiKeyView {
     pub rate_limit: i64,
     pub scopes: String,
     pub expires_at: Option<String>,
+    pub include_shared: i64,
+    pub limited_items: i64,
     #[sqlx(default)]
     pub custom_rate_limit: Option<i64>,
 }
@@ -27,4 +25,7 @@ pub struct CreateApiKeyRequest {
     pub scopes: Option<Vec<String>>,
     pub expires_in_days: Option<i64>,
     pub rate_limit: Option<i64>,
+    #[serde(default)]
+    pub include_shared: bool,
+    pub items: Option<Vec<KeyItem>>,
 }

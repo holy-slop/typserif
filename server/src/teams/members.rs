@@ -1,12 +1,12 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use axum_extra::extract::cookie::SignedCookieJar;
 use serde::Deserialize;
 
-use super::handlers::{internal_error, session_user, team_members, TeamMemberView};
+use super::handlers::{internal_error, team_members, TeamMemberView};
 use super::{policy, require_role, ApiError, TeamRole};
 use crate::accounts::lookup;
+use crate::accounts::signed_in::SignedInUser;
 use crate::db::{sql, timestamp_now};
 use crate::AppState;
 
@@ -68,15 +68,15 @@ async fn send_invitation_email(state: &AppState, team_id: &str, inviter_id: &str
 
 pub async fn add_member(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Path(team_id): Path<String>,
     Json(payload): Json<AddMemberRequest>,
 ) -> Result<Json<Vec<TeamMemberView>>, ApiError> {
-    let user_id = session_user(&jar)?;
     let actor_role = require_manager(&state, &team_id, &user_id).await?;
     let new_role = TeamRole::parse_assignable(&payload.role)?;
     check_authority(actor_role, TeamRole::Member, Some(new_role))?;
 
+    crate::sharing::invitation_limit::check(&user_id)?;
     let member_id = lookup::shareable_user_id(&state, &payload.email).await?;
     if super::membership(&state, &team_id, &member_id).await.is_some() {
         return Err((StatusCode::CONFLICT, "That person is already in the team".to_string()));
@@ -102,11 +102,10 @@ pub async fn add_member(
 
 pub async fn change_member_role(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Path((team_id, member_id)): Path<(String, String)>,
     Json(payload): Json<ChangeRoleRequest>,
 ) -> Result<Json<Vec<TeamMemberView>>, ApiError> {
-    let user_id = session_user(&jar)?;
     let actor_role = require_manager(&state, &team_id, &user_id).await?;
     let current_role = super::membership(&state, &team_id, &member_id)
         .await
@@ -128,10 +127,9 @@ pub async fn change_member_role(
 
 pub async fn remove_member(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Path((team_id, member_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
-    let user_id = session_user(&jar)?;
     let current_role = super::membership(&state, &team_id, &member_id)
         .await
         .ok_or((StatusCode::NOT_FOUND, "Member not found".to_string()))?;
@@ -158,10 +156,9 @@ pub async fn remove_member(
 
 pub async fn transfer_ownership(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Path((team_id, member_id)): Path<(String, String)>,
 ) -> Result<Json<Vec<TeamMemberView>>, ApiError> {
-    let user_id = session_user(&jar)?;
     if require_role(&state, &team_id, &user_id).await? != TeamRole::Owner {
         return Err((StatusCode::FORBIDDEN, "Only the owner can hand over the team".to_string()));
     }

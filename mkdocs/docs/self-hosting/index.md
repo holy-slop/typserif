@@ -22,6 +22,7 @@ Typserif runs on your own computer or server. Everything comes in a single Docke
 | Send password resets, sign-in codes and invitations by email | [Email](email.md) |
 | Use PostgreSQL or MySQL instead of the built-in database | [Databases](databases.md) |
 | See every setting in one place | [Settings reference](configuration.md) |
+| Let people connect ChatGPT, Claude or Gemini on the web | [Typserif MCP server](mcp.md) |
 | Run several copies for many users, or keep files in object storage | [Bigger installs](scaling.md) |
 
 ## Outside services

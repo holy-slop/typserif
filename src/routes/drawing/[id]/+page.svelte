@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import NotificationsBell from '#lib/components/notifications/NotificationsBell.svelte';
 	import { builtInTemplates, parseTemplateParameter } from '#lib/ts/drawing/templates';
+	import { driveUrl } from '#lib/ts/drive/folder-location';
 	import { recordOpened } from '#lib/ts/drive/recent';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -31,6 +32,7 @@
 	let title = $state('Drawing');
 	let drawingPath = $state('');
 	let role = $state('viewer');
+	let driveHref = $state('/drive');
 	let pngEnabled = $state(false);
 	let showShare = $state(false);
 	let showMenu = $state(false);
@@ -149,6 +151,7 @@
 				if (doc?.language !== 'drawing') return goto(`/doc/${documentId}`, { replaceState: true });
 				title = doc.title ?? title;
 				role = doc.effective_role ?? 'viewer';
+				driveHref = driveUrl(doc);
 				loadDrawingPath();
 				useItemWorkspace(`/drawing/${documentId}`, doc, $userStore?.id);
 				if (canEdit) drawing.onSynced(() => removeOldDriveCopies(drawing.meta));
@@ -172,7 +175,7 @@
 
 <div class="flex h-screen flex-col">
 	<header class="flex items-center gap-3 border-b border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2">
-		<a href="/drive" title="Back to the drive" aria-label="Back to the drive" class="rounded p-1.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)]"><Icon icon="mdi:arrow-left" class="text-lg" /></a>
+		<a href={driveHref} title="Back to the drive" aria-label="Back to the drive" class="rounded p-1.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-sunken)]"><Icon icon="mdi:arrow-left" class="text-lg" /></a>
 		<Icon icon="mdi:draw" class="text-xl text-orange-500" />
 		<div class="min-w-0 flex-1">
 			{#if canRename}

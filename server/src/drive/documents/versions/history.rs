@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use crate::db::{sql, sql_owned};
 use crate::drive::people::{load_people, PersonSummary};
+use super::author::VersionAuthor;
 use super::merge::{can_merge, latest_version, merge_into};
 use crate::realtime::live_documents;
 use crate::AppState;
@@ -22,11 +23,12 @@ pub struct VersionView {
     pub updated_at: Option<String>,
     pub kind: String,
     pub label: Option<String>,
+    pub via_key: Option<String>,
 }
 
-type VersionRow = (String, String, String, String, String, Option<String>, String, Option<String>, Option<String>);
+type VersionRow = (String, String, String, String, String, Option<String>, String, Option<String>, Option<String>, Option<String>);
 
-const VERSION_COLUMNS: &str = "SELECT id, document_id, user_id, content, created_at, updated_at, kind, label, editor_ids FROM document_versions";
+const VERSION_COLUMNS: &str = "SELECT id, document_id, user_id, content, created_at, updated_at, kind, label, editor_ids, via_key FROM document_versions";
 
 pub fn split_ids(editor_ids: &Option<String>) -> Vec<String> {
     editor_ids
@@ -40,14 +42,14 @@ pub fn split_ids(editor_ids: &Option<String>) -> Vec<String> {
 
 async fn to_views(state: &AppState, rows: Vec<VersionRow>) -> Vec<VersionView> {
     let mut all_ids: Vec<String> = Vec::new();
-    for (_, _, user_id, _, _, _, _, _, editor_ids) in &rows {
+    for (_, _, user_id, _, _, _, _, _, editor_ids, _) in &rows {
         all_ids.push(user_id.clone());
         all_ids.extend(split_ids(editor_ids));
     }
     let directory = load_people(state, &all_ids).await;
 
     rows.into_iter()
-        .map(|(id, document_id, user_id, content, created_at, updated_at, kind, label, editor_ids)| {
+        .map(|(id, document_id, user_id, content, created_at, updated_at, kind, label, editor_ids, via_key)| {
             let mut editor_list = split_ids(&editor_ids);
             if editor_list.is_empty() {
                 editor_list.push(user_id.clone());
@@ -62,6 +64,7 @@ async fn to_views(state: &AppState, rows: Vec<VersionRow>) -> Vec<VersionView> {
                 updated_at,
                 kind,
                 label,
+                via_key,
             }
         })
         .collect()
@@ -104,7 +107,7 @@ pub async fn current_text(state: &AppState, document_id: &str) -> Option<String>
 
 pub struct NewVersion<'a> {
     pub document_id: &'a str,
-    pub author_id: &'a str,
+    pub author: VersionAuthor<'a>,
     pub content: &'a str,
     pub kind: &'a str,
     pub label: Option<&'a str>,
@@ -118,7 +121,7 @@ pub async fn save_version(state: &AppState, version: NewVersion<'_>) -> Result<O
 
     let room_id = live_documents::document_room(version.document_id);
     let mut editors = crate::drive::activity::take_editors_since_version(&room_id);
-    editors.insert(version.author_id.to_string());
+    editors.insert(version.author.user_id.to_string());
 
     if let Some(latest) = latest.filter(|latest| can_merge(latest, &version)) {
         merge_into(state, &latest, &version, editors).await?;
@@ -128,16 +131,17 @@ pub async fn save_version(state: &AppState, version: NewVersion<'_>) -> Result<O
 
     let version_id = Uuid::new_v4().to_string();
     sqlx::query(sql(
-        "INSERT INTO document_versions (id, document_id, user_id, content, created_at, kind, label, editor_ids) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO document_versions (id, document_id, user_id, content, created_at, kind, label, editor_ids, via_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     ))
     .bind(&version_id)
     .bind(version.document_id)
-    .bind(version.author_id)
+    .bind(version.author.user_id)
     .bind(version.content)
     .bind(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string())
     .bind(version.kind)
     .bind(version.label)
     .bind(&editor_ids)
+    .bind(version.author.via_key)
     .execute(&state.db)
     .await?;
     super::retention::enforce_limit(state, version.document_id).await?;
@@ -166,7 +170,7 @@ pub async fn save_when_leaving(state: &AppState, document_id: &str, user_id: &st
     let Some(content) = current_snapshot(state, document_id).await else {
         return;
     };
-    let version = NewVersion { document_id, author_id: user_id, content: &content, kind: KIND_AUTO, label: None };
+    let version = NewVersion { document_id, author: VersionAuthor::person(user_id), content: &content, kind: KIND_AUTO, label: None };
     if let Err(error) = save_version(state, version).await {
         tracing::warn!("could not save a version of {document_id}: {error}");
     }

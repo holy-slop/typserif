@@ -178,12 +178,30 @@ async fn folder_is_inside(state: &AppState, folder_id: &str, possible_parent: Op
     false
 }
 
+fn title_for<'name>(language: Option<&str>, new_name: &'name str) -> Result<&'name str, ApiError> {
+    let extension = format!(".{}", crate::compile::latex::file_extension(language));
+    new_name.strip_suffix(&extension).ok_or((StatusCode::BAD_REQUEST, format!("Keep the {extension} ending")))
+}
+
+pub async fn check_move(state: &AppState, resource: &Resource, folder_id: Option<&str>, new_name: &str) -> Result<(), ApiError> {
+    match resource {
+        Resource::Document { language, .. } => title_for(language.as_deref(), new_name).map(|_| ()),
+        Resource::File { .. } | Resource::Project { .. } => Ok(()),
+        Resource::Folder { id: Some(id), .. } => {
+            if folder_is_inside(state, id, folder_id).await {
+                return Err((StatusCode::CONFLICT, "A folder cannot go inside itself".to_string()));
+            }
+            Ok(())
+        }
+        _ => Err(read_only()),
+    }
+}
+
 pub async fn move_to(state: &AppState, resource: &Resource, folder_id: Option<&str>, new_name: &str) -> Result<(), ApiError> {
     let now = crate::db::timestamp_now();
     match resource {
         Resource::Document { id, language, .. } => {
-            let extension = format!(".{}", crate::compile::latex::file_extension(language.as_deref()));
-            let title = new_name.strip_suffix(&extension).ok_or((StatusCode::BAD_REQUEST, format!("Keep the {extension} ending")))?;
+            let title = title_for(language.as_deref(), new_name)?;
             if language.as_deref() == Some(crate::compile::latex::DRAWING_LANGUAGE) {
                 let owner = sqlx::query_as::<_, (String,)>(sql("SELECT owner_id FROM documents WHERE id = $1"))
                     .bind(id)
@@ -222,9 +240,6 @@ pub async fn move_to(state: &AppState, resource: &Resource, folder_id: Option<&s
                 .map_err(internal_error)?;
         }
         Resource::Folder { id: Some(id), .. } => {
-            if folder_is_inside(state, id, folder_id).await {
-                return Err((StatusCode::CONFLICT, "A folder cannot go inside itself".to_string()));
-            }
             sqlx::query(sql("UPDATE folders SET name = $1, parent_id = $2 WHERE id = $3"))
                 .bind(new_name)
                 .bind(folder_id)

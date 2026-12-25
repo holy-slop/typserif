@@ -97,18 +97,18 @@ pub fn is_enabled() -> bool {
 fn open_store() -> Option<Store> {
     let max_mb = env_usize("PREVIEW_CACHE_MB", DEFAULT_MAX_MB);
     if max_mb == 0 {
-        tracing::info!("Preview store: turned off (PREVIEW_CACHE_MB=0)");
+        tracing::info!("Turned off (PREVIEW_CACHE_MB=0)");
         return None;
     }
     let dir = default_dir();
     if let Err(error) = fs::create_dir_all(dir.join("entries")).and_then(|_| fs::create_dir_all(dir.join("pages"))) {
-        tracing::warn!("Preview store: cannot use {}: {error}; previews are not kept", dir.display());
+        tracing::warn!("Cannot use {}: {error}; previews are not kept", dir.display());
         return None;
     }
     let build = match std::env::current_exe().and_then(|exe| file_sha256(&exe)) {
         Ok(hash) => hash,
         Err(error) => {
-            tracing::warn!("Preview store: cannot identify the server binary ({error}); previews are not kept");
+            tracing::warn!("Cannot identify the server binary ({error}); previews are not kept");
             return None;
         }
     };
@@ -189,7 +189,7 @@ pub fn save(key: &str, target: &str, svgs: &[String], stats: &DocumentStats, not
         return;
     };
     if let Err(error) = store.save(key, target, svgs, stats, notes, today) {
-        tracing::warn!("Preview store: could not save a preview: {error}");
+        tracing::warn!("Could not save a preview: {error}");
     }
 }
 
@@ -453,7 +453,7 @@ impl Store {
         }
         self.enforce_cap(&mut index, None);
         tracing::info!(
-            "Preview store: {} previews ({} MB of {} MB) in {}{}",
+            "{} saved previews, {} of {} MB used in {}{}",
             index.entries.len(),
             index.total_bytes / 1_000_000,
             self.max_bytes / 1_000_000,

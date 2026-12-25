@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::db::sql;
 use crate::desktop::devices::{notify_devices, DeviceEvent};
 use crate::drive::projects::{encode_text_blob, project_entrypoint_after_removal};
-use crate::drive::documents::versions::{KIND_AUTO, KIND_RESTORE};
+use crate::drive::documents::versions::{VersionAuthor, KIND_AUTO, KIND_RESTORE};
 use crate::drive::models::Project;
 use crate::realtime::live_documents;
 use crate::AppState;
@@ -110,21 +110,25 @@ async fn write_files(state: &AppState, project_id: &str, writes: Vec<FileWrite<'
     transaction.commit().await
 }
 
-async fn save_snapshot(state: &AppState, project_id: &str, user_id: &str, kind: &str, label: &str) -> Result<(), ApiError> {
+async fn save_snapshot(state: &AppState, project_id: &str, author: VersionAuthor<'_>, kind: &str, label: &str) -> Result<(), ApiError> {
     let current = snapshot::capture(state, project_id).await.map_err(internal_error)?;
-    let version = NewProjectVersion { project_id, author_id: user_id, kind, label: Some(label) };
+    let version = NewProjectVersion { project_id, author, kind, label: Some(label) };
     history::save_version(state, version, &current).await.map_err(internal_error)?;
     Ok(())
 }
 
-pub async fn restore(state: &AppState, project: &Project, version_id: &str, user_id: &str) -> Result<(), ApiError> {
+pub async fn save_before_change(state: &AppState, project_id: &str, author: VersionAuthor<'_>, label: &str) -> Result<(), ApiError> {
+    save_snapshot(state, project_id, author, KIND_AUTO, label).await
+}
+
+pub async fn restore(state: &AppState, project: &Project, version_id: &str, author: VersionAuthor<'_>) -> Result<(), ApiError> {
     let version = history::find_row(state, &project.id, version_id)
         .await
         .map_err(internal_error)?
         .ok_or((StatusCode::NOT_FOUND, "Version not found".to_string()))?;
     let target_files = snapshot::load_version_files(state, &version.id).await.map_err(internal_error)?;
 
-    save_snapshot(state, &project.id, user_id, KIND_AUTO, "Before restoring an older version").await?;
+    save_before_change(state, &project.id, author, "Before restoring an older version").await?;
 
     let existing = existing_files(state, &project.id).await.map_err(internal_error)?;
     let current_size: i64 = existing.values().map(|file| file.content.as_ref().map_or(0, Vec::len) as i64).sum();
@@ -148,9 +152,9 @@ pub async fn restore(state: &AppState, project: &Project, version_id: &str, user
     write_files(state, &project.id, writes, removed_ids, &entrypoint).await.map_err(internal_error)?;
 
     let restored_label = format!("Restored from {}", version.created_at.get(..16).unwrap_or(&version.created_at));
-    save_snapshot(state, &project.id, user_id, KIND_RESTORE, &restored_label).await?;
+    save_snapshot(state, &project.id, author, KIND_RESTORE, &restored_label).await?;
 
     notify_devices(state, &project.owner_id, DeviceEvent::project(&project.id)).await;
-    crate::drive::activity::mark_project_edited(state, &project.id, Some(user_id)).await;
+    crate::drive::activity::mark_project_edited(state, &project.id, Some(author.user_id)).await;
     Ok(())
 }

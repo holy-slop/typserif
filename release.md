@@ -1,29 +1,40 @@
 ## Before you update
 
-- The repository moved to [sudotea/Typserif](https://github.com/sudotea/Typserif) and the Docker image is now `ghcr.io/sudotea/typserif`. Change the image in `docker-compose.yml`; `ghcr.io/sirblobby/typserif` gets no new versions. See [moving to the sudotea image](https://sudotea.github.io/Typserif/self-hosting/updates-and-backups/#moving-to-the-sudotea-image).
-- LaTeX is now off by default on new servers. Servers that already have LaTeX documents keep it on (bc32d74).
-- The documentation moved to [sudotea.github.io/Typserif](https://sudotea.github.io/Typserif/).
+- **Back up your data first.** This version adds a table to the database when it starts. See [updates and backups](https://sudotea.github.io/Typserif/self-hosting/updates-and-backups/).
+- A package version that is deleted can no longer be published again under the same number. Publish a new version instead.
+- Each person can invite up to 100 people an hour, to items and teams together.
+- Update the server before [Typserif Desktop 2.5.3](https://github.com/sudotea/typserif-desktop/releases), which uses the new routes.
 
 ## Additions
 
-- Create documents from templates, and missing template thumbnails are filled in (95949e2)
-- Insert drawings as SVG through the utils package (93e1514)
-- A compile delay for the live preview in Site Settings or with `PREVIEW_COMPILE_DELAY_MS` (aff27fe)
-- The server loads `.env` files (63e771b)
-- Docker images for arm64 as well as amd64 (74ee9f4)
+- Open PDF, Markdown, CSV, Excel, Word and ZIP files as full pages, and highlight, draw on and add notes to PDFs (a2c7911)
+- Export PDF/A and PDF/UA (1038968)
+- Drag a heading in the outline to move its whole section (69d8e06)
+- Rename a label or citation key everywhere with `F2`, and follow it with Ctrl+click (0fcc326)
+- Compare versions as finished pages (c8cab21)
+- Figure grids with zoomed areas, and notation tables (2e0f471)
+- Progress for each file while uploading (bbaafcd)
 
 ## Improvements
 
-- Live previews of the same document share their compiles, so several people typing no longer slow each other down (aff27fe)
-- The live preview reloads files only when a file or package is missing, and reuses files that have not changed (3964abe)
-- Autosave skips documents that have not changed (3964abe)
-- Template thumbnails render one at a time (287ea70)
-- Drawings work by file name without an extra compile (0c56a97)
+- The drive opens faster (c4510db)
+- The trash, recent items, ownership transfers and snippets load faster (5000ce5)
+- Previews and larger API responses are compressed, and preview pages show as images, so long documents are lighter (c7eac39, 5a247d5)
+- Recent items have their own page in the sidebar (#83, 65d67c4)
+- Typserif Desktop can manage teams, packages, snippets and public links, and syncs with fewer requests (79fe943, 0e2e6ac)
 
 ## Fixes
 
-- Korean, Japanese and Chinese input works in Suggesting mode (a99ee89)
-- The zoomed preview scrolls all the way to its left edge (040db8c)
-- Drawing titles stay unique within a folder (32844e1)
+- Going back from an editor returns to the folder the item is in (#84, 65d67c4)
+- Images show in the cards of Markdown documents (2a3b7b4)
+- Copies of Typserif that share Redis exchange what they missed after the connection comes back (a96911d)
 
-**Full Changelog**: https://github.com/sudotea/Typserif/compare/2.5.1...2.5.2
+## Security
+
+- Deleted package versions cannot be replaced with different code (507cb8a)
+- Invitations are limited for each person (7fc6474)
+- A Zotero sync stops when the person who set it up can no longer edit the item (f21029d)
+- Revoked devices and people are disconnected even when Redis was down at the time (a96911d)
+- A `Permissions-Policy` header turns off the camera, microphone, location and other devices (f21029d)
+
+**Full Changelog**: https://github.com/sudotea/Typserif/compare/2.5.4...2.5.5

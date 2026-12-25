@@ -10,7 +10,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::compile::compiler::{CompileFailure, DocumentStats, ProjectInput};
 use crate::compile::latex;
-use crate::compile::{preview, warm_up};
+use crate::compile::{light_thumbnails, preview, warm_up};
+use crate::compile::pdf_standards::PdfVariant;
 use crate::compile::render::{self, RenderFailure};
 use crate::compile::speaker_notes::Note;
 use crate::sharing::access;
@@ -101,7 +102,7 @@ pub(crate) struct CompileSource {
 
 const OUTSIDE_PROJECT_FILE: &str = "@package";
 
-fn diagnostic_file(diagnostic: &typst::diag::SourceDiagnostic) -> Option<String> {
+pub(crate) fn diagnostic_file(diagnostic: &typst::diag::SourceDiagnostic) -> Option<String> {
     let id = diagnostic.span.id()?;
     Some(crate::compile::world::project_path(id).unwrap_or_else(|| OUTSIDE_PROJECT_FILE.to_string()))
 }
@@ -201,6 +202,19 @@ pub(crate) async fn current_text(state: &AppState, document_id: &str) -> String 
 }
 
 pub(crate) async fn save_thumbnail(state: &AppState, target: ThumbnailTarget, thumbnail: &str) {
+    if light_thumbnails::is_light(thumbnail) {
+        return store_thumbnail(state, target, thumbnail).await;
+    }
+    let state = state.clone();
+    let thumbnail = thumbnail.to_string();
+    tokio::spawn(async move {
+        if let Some(light) = light_thumbnails::lighten(thumbnail).await {
+            store_thumbnail(&state, target, &light).await;
+        }
+    });
+}
+
+async fn store_thumbnail(state: &AppState, target: ThumbnailTarget, thumbnail: &str) {
     let (statement, item_id) = match &target {
         ThumbnailTarget::Document(id) => ("UPDATE documents SET thumbnail_svg = $1 WHERE id = $2", id),
         ThumbnailTarget::Project(id) => ("UPDATE projects SET thumbnail_svg = $1 WHERE id = $2", id),
@@ -292,7 +306,8 @@ pub async fn export_handler(
     Path(format): Path<String>,
     Json(payload): Json<CompileRequest>,
 ) -> Response {
-    if !matches!(format.as_str(), "pdf" | "png" | "svg" | "html") {
+    let pdf_variant = PdfVariant::from_format(&format);
+    if pdf_variant.is_none() && !matches!(format.as_str(), "png" | "svg" | "html") {
         return (StatusCode::NOT_FOUND, "Format not supported").into_response();
     }
 
@@ -302,10 +317,10 @@ pub async fn export_handler(
     };
 
     let input = source.input;
-    let exported = match format.as_str() {
-        "pdf" => render::pdf(input).await.map(|bytes| ("application/pdf", bytes)),
-        "png" => render::png(input).await.map(|bytes| ("image/png", bytes)),
-        "html" => render::html(input).await.map(|html| ("text/html; charset=utf-8", html.into_bytes())),
+    let exported = match (pdf_variant, format.as_str()) {
+        (Some(variant), _) => render::pdf_variant(input, variant).await.map(|bytes| ("application/pdf", bytes)),
+        (None, "png") => render::png(input).await.map(|bytes| ("image/png", bytes)),
+        (None, "html") => render::html(input).await.map(|html| ("text/html; charset=utf-8", html.into_bytes())),
         _ => render::svg(input).await.map(|svg| ("image/svg+xml", svg.into_bytes())),
     };
 

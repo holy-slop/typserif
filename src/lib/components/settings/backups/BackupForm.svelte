@@ -15,6 +15,11 @@
     let draft = $state(untrack(() => ({ ...initialDraft })));
     let s3 = $state(untrack(() => parseS3Location(initialDraft.kind === 's3' ? initialDraft.location : '')));
     let webdavUrl = $state(untrack(() => (initialDraft.kind === 'webdav' ? initialDraft.location : '')));
+    let location = $derived(draft.kind === 's3' ? JSON.stringify(s3) : webdavUrl.trim());
+    let keepsSecret = $derived(
+        editing && draft.kind === initialDraft.kind && location === initialDraft.location && draft.username.trim() === initialDraft.username
+    );
+    let secretHint = $derived(keepsSecret ? 'Leave empty to keep the current one' : editing ? 'Enter it again for the new place' : '');
     let saving = $state(false);
     let errorMessage = $state('');
 
@@ -25,7 +30,7 @@
         saving = true;
         errorMessage = '';
         try {
-            await onSave({ ...draft, location: draft.kind === 's3' ? JSON.stringify(s3) : webdavUrl.trim() });
+            await onSave({ ...draft, location });
         } catch (error) {
             errorMessage = (error as Error).message;
         }
@@ -54,7 +59,7 @@
         {#if draft.kind === 'webdav'}
             <label class={fieldClass}>Folder address<input bind:value={webdavUrl} required type="url" placeholder="https://cloud.example.com/remote.php/dav/files/me/Backups/" class="{inputClass} !max-w-none" /></label>
             <label class={fieldClass}>Username<input bind:value={draft.username} required autocomplete="off" class={inputClass} /></label>
-            <label class={fieldClass}>Password or app password<input bind:value={draft.secret} type="password" required={!editing} autocomplete="new-password" placeholder={editing ? 'Leave empty to keep the current one' : ''} class={inputClass} /></label>
+            <label class={fieldClass}>Password or app password<input bind:value={draft.secret} type="password" required={!keepsSecret} autocomplete="new-password" placeholder={secretHint} class={inputClass} /></label>
         {:else}
             <label class={fieldClass}>Endpoint<input bind:value={s3.endpoint} required type="url" placeholder="https://s3.us-west-002.backblazeb2.com" class="{inputClass} !max-w-none" /></label>
             <div class="flex gap-2">
@@ -63,7 +68,7 @@
             </div>
             <label class={fieldClass}>Folder in the bucket<input bind:value={s3.prefix} placeholder="typserif" class={inputClass} /></label>
             <label class={fieldClass}>Access key ID<input bind:value={draft.username} required autocomplete="off" class={inputClass} /></label>
-            <label class={fieldClass}>Secret access key<input bind:value={draft.secret} type="password" required={!editing} autocomplete="new-password" placeholder={editing ? 'Leave empty to keep the current one' : ''} class={inputClass} /></label>
+            <label class={fieldClass}>Secret access key<input bind:value={draft.secret} type="password" required={!keepsSecret} autocomplete="new-password" placeholder={secretHint} class={inputClass} /></label>
         {/if}
         <div class="flex gap-2">
             <label class="{fieldClass} flex-1">

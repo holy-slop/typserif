@@ -60,6 +60,13 @@ export class DriveSelection {
         this.anchor = orderedKeys[0] ?? null;
     }
 
+    replace(keys: string[]) {
+        const next = new Set(keys);
+        if (next.size === this.keys.size && keys.every((key) => this.keys.has(key))) return;
+        this.keys = next;
+        this.anchor = keys[0] ?? null;
+    }
+
     retain(availableKeys: Set<string>) {
         const kept = [...this.keys].filter((key) => availableKeys.has(key));
         if (kept.length !== this.keys.size) this.keys = new Set(kept);

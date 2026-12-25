@@ -155,23 +155,38 @@ async fn revoke_matching(state: &AppState, should_revoke: impl Fn(&Resource, &Li
     sessions.retain(|_, list| !list.is_empty());
 }
 
-async fn open_resources_and_logins(state: &AppState) -> (Vec<Resource>, HashSet<String>) {
-    let sessions = state.live_sessions.lock().await;
-    let logins = sessions.values().flatten().filter_map(|session| session.client.login_session_id.clone()).collect();
-    (sessions.keys().cloned().collect(), logins)
+struct OpenConnections {
+    resources: Vec<Resource>,
+    logins: HashSet<String>,
+    devices: HashSet<String>,
 }
 
-async fn recheck_open_connections(state: &AppState) {
+async fn open_connections(state: &AppState) -> OpenConnections {
+    let sessions = state.live_sessions.lock().await;
+    let clients = || sessions.values().flatten().map(|session| &session.client);
+    OpenConnections {
+        resources: sessions.keys().cloned().collect(),
+        logins: clients().filter_map(|client| client.login_session_id.clone()).collect(),
+        devices: clients().filter_map(|client| client.device_token_id.clone()).collect(),
+    }
+}
+
+pub async fn recheck_open_connections(state: &AppState) {
     if sqlx::query(sql("SELECT 1")).execute(&state.db).await.is_err() {
         return;
     }
-    let (resources, logins) = open_resources_and_logins(state).await;
-    for login_session_id in logins {
+    let open = open_connections(state).await;
+    for login_session_id in open.logins {
         if matches!(sessions::is_active(state, &login_session_id).await, Ok(false)) {
             revoke_login_local(state, &login_session_id).await;
         }
     }
-    for resource in resources {
+    for device_token_id in open.devices {
+        if matches!(crate::desktop::tokens::is_active(state, &device_token_id).await, Ok(false)) {
+            revoke_device_sessions_local(state, &device_token_id).await;
+        }
+    }
+    for resource in open.resources {
         revalidate_local(state, resource).await;
     }
 }

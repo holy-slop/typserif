@@ -21,6 +21,7 @@ export interface CommentView {
     updated_at: string | null;
     assigned_to: string | null;
     assignee: PersonSummary | null;
+    via_key: string | null;
 }
 
 export interface CommentThread {

@@ -7,7 +7,7 @@
     import StarButton from '#lib/components/drive/stars/StarButton.svelte';
     import SelectCheckbox from './SelectCheckbox.svelte';
     import ExportMenuItems from './ExportMenuItems.svelte';
-    import type { ItemSelection } from '#lib/ts/drive/selection.svelte';
+    import { selectionKey, type ItemSelection } from '#lib/ts/drive/selection.svelte';
 
     let { project, activeMenu, setActiveMenu, openInfo, openRename, deleteProject, duplicateProject = undefined, shareItem = undefined, readOnly = false, canDelete = undefined, canRename = undefined, canShare = false, selection = undefined }: {
         project: any;
@@ -51,7 +51,7 @@
     class="flex flex-row items-center p-3 bg-[var(--color-surface)] border border-[var(--color-line)] rounded-lg shadow-sm cursor-pointer group transition relative hover:border-[var(--color-accent)] {activeMenu === project.id ? 'z-30' : ''} {selection?.selected ? 'ring-2 ring-[var(--color-accent)] border-[var(--color-accent)]' : ''}"
     role="button"
     tabindex="0"
-    data-drive-item
+    data-drive-item={selectionKey('project', project.id)}
     draggable={!readOnly}
     ondragstart={handleDragStart}
     onclick={(event) => { if (selection?.click(event)) return; openProject(); }}
@@ -66,7 +66,7 @@
     </div>
     <div class="min-w-0 w-full pointer-events-none pr-14">
         <p class="font-medium text-[var(--color-ink)] text-sm truncate">{project.name}</p>
-        <TagChips kind="project" id={project.id} compact />
+        <TagChips kind="project" id={project.id} />
         <p class="text-xs text-[var(--color-ink-muted)] truncate">{readOnly && project.effective_role ? project.effective_role : 'Project'}</p>
     </div>
 

@@ -52,7 +52,7 @@ pub async fn list_projects(
     let projects = if let Some(folder_id) = query.folder_id {
         require_folder_access(&state, &folder_id, &user_id).await?;
         sqlx::query_as::<_, Project>(
-            sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at, CAST((SELECT COALESCE(SUM(LENGTH(f.content)), 0) FROM project_files f WHERE f.project_id = projects.id) AS BIGINT) AS size_bytes FROM projects WHERE folder_id = $1 AND owner_id = (SELECT f.owner_id FROM folders f WHERE f.id = $2) AND deleted_at IS NULL ORDER BY updated_at DESC")
+            sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at, CAST((SELECT COALESCE(SUM(LENGTH(f.content)), 0) FROM project_files f WHERE f.project_id = projects.id) AS BIGINT) AS size_bytes FROM projects WHERE folder_id = $1 AND owner_id = (SELECT f.owner_id FROM folders f WHERE f.id = $2) AND deleted_at IS NULL ORDER BY updated_at DESC")
         )
         .bind(&folder_id)
         .bind(&folder_id)
@@ -60,7 +60,7 @@ pub async fn list_projects(
         .await
     } else {
         sqlx::query_as::<_, Project>(
-            sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at, CAST((SELECT COALESCE(SUM(LENGTH(f.content)), 0) FROM project_files f WHERE f.project_id = projects.id) AS BIGINT) AS size_bytes FROM projects WHERE owner_id = $1 AND folder_id IS NULL AND deleted_at IS NULL ORDER BY updated_at DESC")
+            sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at, CAST((SELECT COALESCE(SUM(LENGTH(f.content)), 0) FROM project_files f WHERE f.project_id = projects.id) AS BIGINT) AS size_bytes FROM projects WHERE owner_id = $1 AND folder_id IS NULL AND deleted_at IS NULL ORDER BY updated_at DESC")
         )
         .bind(&user_id)
         .fetch_all(&state.db)
@@ -79,7 +79,7 @@ pub async fn list_shared_projects(
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
 
     let projects = sqlx::query_as::<_, Project>(
-        sql("SELECT p.id, p.owner_id, p.folder_id, p.name, p.entrypoint, p.thumbnail_svg, \
+        sql("SELECT p.id, p.owner_id, p.folder_id, p.name, p.entrypoint, \
          p.public_role, p.created_at, p.updated_at, c.role as effective_role \
          FROM projects p \
          INNER JOIN project_collaborators c ON c.project_id = p.id AND c.user_id = $1 \
@@ -101,6 +101,11 @@ pub async fn create_project(
     let user_id = jar.get("session_user_id").map(|c| c.value().to_string())
         .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))?;
     let owner_id = owner_for_new_item(&state, &payload.folder_id, &user_id).await?;
+    Ok(Json(new_project(&state, &owner_id, &user_id, &payload).await?))
+}
+
+pub async fn new_project(state: &AppState, owner_id: &str, actor_id: &str, payload: &CreateProjectRequest) -> Result<Project, (StatusCode, String)> {
+    require_owned_folder(state, &payload.folder_id, owner_id).await?;
 
     let project_id = Uuid::new_v4().to_string();
     let language = latex::parse_language(payload.language.as_deref())?;
@@ -108,7 +113,7 @@ pub async fn create_project(
 
     sqlx::query(sql("INSERT INTO projects (id, owner_id, folder_id, name, entrypoint) VALUES ($1, $2, $3, $4, $5)"))
     .bind(&project_id)
-    .bind(&owner_id)
+    .bind(owner_id)
     .bind(&payload.folder_id)
     .bind(&payload.name)
     .bind(entrypoint)
@@ -116,7 +121,7 @@ pub async fn create_project(
     .await
     .map_err(crate::http::server_errors::hidden)?;
 
-    let project = sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1"))
+    let project = sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at FROM projects WHERE id = $1"))
     .bind(&project_id)
     .fetch_one(&state.db)
     .await
@@ -142,13 +147,13 @@ pub async fn create_project(
         .await;
     }
 
-    crate::integrations::webhooks::emit(&state, &project.owner_id, "created", crate::integrations::webhooks::EventDetails {
+    crate::integrations::webhooks::emit(state, &project.owner_id, "created", crate::integrations::webhooks::EventDetails {
         item_kind: "project",
         item_id: project.id.clone(),
-        actor_id: user_id.clone(),
+        actor_id: actor_id.to_string(),
         text: None,
     });
-    Ok(Json(project))
+    Ok(project)
 }
 
 pub async fn get_project(
@@ -177,7 +182,7 @@ pub async fn update_project(
 
     let not_found = || (StatusCode::NOT_FOUND, "Project not found".to_string());
     let mut project = sqlx::query_as::<_, Project>(
-        sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1 AND deleted_at IS NULL")
+        sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at FROM projects WHERE id = $1 AND deleted_at IS NULL")
     )
     .bind(&id)
     .fetch_optional(&state.db)
@@ -214,7 +219,7 @@ pub async fn update_project(
     .await
     .map_err(crate::http::server_errors::hidden)?;
 
-    let project = sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, thumbnail_svg, public_role, created_at, updated_at FROM projects WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL"))
+    let project = sqlx::query_as::<_, Project>(sql("SELECT id, owner_id, folder_id, name, entrypoint, public_role, created_at, updated_at FROM projects WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL"))
     .bind(&id)
     .bind(&owner_id)
     .fetch_one(&state.db)

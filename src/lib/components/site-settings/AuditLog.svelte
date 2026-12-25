@@ -13,6 +13,7 @@
         { value: 'team.', label: 'Teams' },
         { value: 'storage.', label: 'Storage' },
         { value: 'api.', label: 'API access' },
+        { value: 'api_key.', label: 'Changes by API keys' },
         { value: 'public_links.', label: 'Public links' },
         { value: 'email.', label: 'Email' }
     ];
@@ -39,7 +40,7 @@
     onMount(() => load());
 </script>
 
-<SettingsHeader title="Audit log" description="Changes made by administrators, newest first." icon="mdi:clipboard-text-clock-outline">
+<SettingsHeader title="Audit log" description="Changes made by administrators and API keys, newest first." icon="mdi:clipboard-text-clock-outline">
     {#snippet actions()}
         <select bind:value={action} onchange={() => load()} class={inputClass}>
             {#each filters as filter (filter.value)}

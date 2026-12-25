@@ -2,14 +2,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket};
-use futures_util::stream::SplitSink;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
 use super::inputs::Drafts;
 use super::connection_limits::ConnectionSlot;
 use super::messages::{ClientMessage, ServerMessage};
+use super::outgoing::Sender;
 use super::pages::{HeldPages, PageEntry};
 use super::session::{self, CompileSession, PreviewState, Snapshot};
 use super::thumbnails::sleep_until;
@@ -21,12 +21,9 @@ use crate::compile::positions::{self, Caret};
 use crate::AppState;
 
 const PING_INTERVAL: Duration = Duration::from_secs(30);
-/// Pages out of view are sent once updates pause for this long...
 const OWED_PAGES_SETTLE: Duration = Duration::from_millis(400);
-/// ...or once they have waited this long, whichever comes first.
 const OWED_PAGES_MAX_WAIT: Duration = Duration::from_secs(5);
 
-/// Pages of the last delivered snapshot that the client has not received yet.
 struct OwedPages {
     since: Instant,
     due: Instant,
@@ -37,8 +34,6 @@ struct Cursor {
     offset: usize,
     anchor: usize,
 }
-
-type Sender = SplitSink<WebSocket, Message>;
 
 struct Connection {
     state: AppState,
@@ -58,8 +53,9 @@ struct Connection {
     owed: Option<OwedPages>,
 }
 
-pub async fn run(socket: WebSocket, state: AppState, target: LiveTarget, viewer: Viewer, slot: ConnectionSlot, mut revoked: oneshot::Receiver<()>) {
-    let (mut sender, mut receiver) = socket.split();
+pub async fn run(socket: WebSocket, state: AppState, target: LiveTarget, viewer: Viewer, slot: ConnectionSlot, compresses: bool, mut revoked: oneshot::Receiver<()>) {
+    let (outgoing, mut receiver) = socket.split();
+    let mut sender = Sender::new(outgoing, compresses);
     let session = session::shared(&state, &target, &viewer);
     let states = session.subscribe();
     let mut connection = Connection {
@@ -104,21 +100,14 @@ pub async fn run(socket: WebSocket, state: AppState, target: LiveTarget, viewer:
                 }
             }
             _ = ping.tick() => {
-                if sender.send(Message::Ping(Default::default())).await.is_err() {
+                if !sender.ping().await {
                     break;
                 }
             }
             _ = &mut revoked => break,
         }
     }
-    let _ = sender.close().await;
-}
-
-async fn send(sender: &mut Sender, message: ServerMessage<'_>) -> bool {
-    match message.to_text() {
-        Some(text) => sender.send(Message::Text(text.into())).await.is_ok(),
-        None => true,
-    }
+    sender.close().await;
 }
 
 async fn locate<T, F>(slot: &ConnectionSlot, snapshot: &Arc<Snapshot>, path: Option<String>, find: F) -> Option<T>
@@ -179,7 +168,7 @@ impl Connection {
             caret,
             selection,
         };
-        if !send(sender, update).await {
+        if !sender.send(update).await {
             return false;
         }
         self.send_marks(&snapshot, sender).await
@@ -196,7 +185,6 @@ impl Connection {
         self.owed = Some(OwedPages { since, due });
     }
 
-    /// Sends the owed pages that `wanted` picks by index; the rest stay owed.
     async fn send_owed(&mut self, sender: &mut Sender, wanted: impl Fn(usize) -> bool) -> bool {
         let Some(pages) = self.sent_pages.clone().filter(|_| self.owed.is_some()) else {
             self.owed = None;
@@ -206,7 +194,7 @@ impl Connection {
         if !self.held.owes(&pages) {
             self.owed = None;
         }
-        found.is_empty() || send(sender, ServerMessage::More { version: self.sent_version, pages: found }).await
+        found.is_empty() || sender.send(ServerMessage::More { version: self.sent_version, pages: found }).await
     }
 
     async fn send_marks(&self, snapshot: &Arc<Snapshot>, sender: &mut Sender) -> bool {
@@ -216,7 +204,7 @@ impl Connection {
         let requests = self.marks.clone();
         let found = locate(&self.slot, snapshot, None, move |compiled, entrypoint| page_marks::mark_positions(compiled, &entrypoint, requests)).await;
         match found {
-            Some(marks) => send(sender, ServerMessage::Marks { marks }).await,
+            Some(marks) => sender.send(ServerMessage::Marks { marks }).await,
             None => true,
         }
     }
@@ -248,7 +236,7 @@ impl Connection {
         if caret.is_none() && edited {
             return true;
         }
-        send(sender, ServerMessage::Caret { caret, selection }).await
+        sender.send(ServerMessage::Caret { caret, selection }).await
     }
 
     async fn handle(&mut self, text: &str, sender: &mut Sender) -> bool {
@@ -273,7 +261,7 @@ impl Connection {
                     .locate_current(path, move |compiled, path| positions::cursor_positions(&compiled.world, &compiled.document, &path, offset))
                     .await
                     .unwrap_or_default();
-                return send(sender, ServerMessage::Jump { seq, positions }).await;
+                return sender.send(ServerMessage::Jump { seq, positions }).await;
             }
             ClientMessage::Cursor { path, offset, anchor, edited } => {
                 let cursor = offset.map(|offset| Cursor { path, offset, anchor: anchor.unwrap_or(offset) });
@@ -294,7 +282,7 @@ impl Connection {
                     })
                     .await
                     .flatten();
-                return send(sender, ServerMessage::Click { seq, target }).await;
+                return sender.send(ServerMessage::Click { seq, target }).await;
             }
         }
         true

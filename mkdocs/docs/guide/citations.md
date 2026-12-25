@@ -90,7 +90,7 @@ Keep a bibliography file in step with a Zotero library or collection.
 
 Choose the refresh button next to a synced file to update it. Syncing replaces the whole file, so keep your own entries in a separate file. If an item has a citation key in Zotero, that key is used; otherwise one is made the same way as above.
 
-Anyone who can edit the document or project can refresh a sync. It keeps using the Zotero account of the person who set it up, and stops working if they disconnect Zotero.
+Anyone who can edit the document or project can refresh a sync. It keeps using the Zotero account of the person who set it up, and stops working if they disconnect Zotero or can no longer edit the item. Remove the sync and set it up again to use your own account.
 
 !!! note
     Lookups reach doi.org, api.crossref.org, api.ncbi.nlm.nih.gov and api.semanticscholar.org, and Zotero sync reaches api.zotero.org. An administrator can turn either off. See [Citations](../admin/citations.md).

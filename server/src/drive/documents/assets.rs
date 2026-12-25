@@ -191,6 +191,30 @@ pub async fn compile_files(
     CompileFiles { files, drawings }
 }
 
+pub async fn file_for_compile(state: &AppState, document_id: &str, user_id: &str, name: &str) -> Result<Vec<u8>, ApiError> {
+    let reader_id = Some(user_id.to_string());
+    let (document, own_role) = document_with_role(state, document_id, &reader_id).await?;
+    let in_team = crate::teams::content_role(state, &document.owner_id, user_id).await.is_some();
+    let role = if in_team { AccessRole::Owner } else { own_role };
+
+    let drawing_reader = crate::drive::drawing_images::reader_for(&document.owner_id, role, &reader_id);
+    let mut drawings = crate::drive::drawing_images::named_images(state, &document.owner_id, &[name], drawing_reader.as_deref()).await;
+    if let Some(drawing) = drawings.remove(name) {
+        return Ok(drawing);
+    }
+
+    let (entry, loaded_data) = readable_files(state, &document, role, &reader_id)
+        .await?
+        .into_iter()
+        .filter(|(entry, _)| entry.file.name == name)
+        .max_by_key(|(entry, _)| entry.linked_to_document)
+        .ok_or_else(not_found)?;
+    match loaded_data {
+        Some(data) => Ok(data),
+        None => file_data(state, &entry.file.id).await,
+    }
+}
+
 async fn collect_files(
     state: &AppState,
     document: &Document,

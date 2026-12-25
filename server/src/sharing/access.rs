@@ -226,7 +226,7 @@ pub async fn document_role(
     user_id: &Option<String>,
 ) -> Option<(Document, AccessRole)> {
     let document = sqlx::query_as::<_, Document>(
-        sql("SELECT id, owner_id, folder_id, title, thumbnail_svg, public_role, link_password_hash, link_expires_at, created_at, updated_at, language FROM documents WHERE id = $1 AND deleted_at IS NULL")
+        sql("SELECT id, owner_id, folder_id, title, CAST(CASE WHEN thumbnail_svg IS NULL THEN 0 ELSE 1 END AS BIGINT) AS has_thumbnail, public_role, link_password_hash, link_expires_at, created_at, updated_at, language FROM documents WHERE id = $1 AND deleted_at IS NULL")
     )
     .bind(document_id)
     .fetch_optional(&state.db)

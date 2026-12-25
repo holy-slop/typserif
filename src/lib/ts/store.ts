@@ -12,6 +12,7 @@ export const fileTreeCollapsedStore = writable(false);
 export const outlineVisibleStore = writable(false);
 export const outlineWidthStore = writable(224);
 export const driveViewModeStore = writable<'grid' | 'list'>('grid');
+export const showRecentItemsStore = writable(true);
 export const editorViewStore = writable<any>(null);
 export const documentZoomStore = writable(100);
 export const commentsSidebarOpen = writable(false);
@@ -29,6 +30,7 @@ export interface AwarenessUser {
     session?: string;
     activeFile?: string | null;
     isLocal?: boolean;
+    isApp?: boolean;
     mode?: EditingMode | null;
 }
 
@@ -50,6 +52,7 @@ if (typeof window !== 'undefined') {
     const savedOutlineVisible = localStorage.getItem('outline-visible');
     const savedOutlineWidth = Number(localStorage.getItem('outline-width'));
     const savedDriveViewMode = localStorage.getItem('drive-view-mode');
+    const savedShowRecentItems = localStorage.getItem('show-recent-items');
 
     if (savedTheme) themeStore.set(savedTheme);
     if (savedDark !== null) darkModeStore.set(savedDark === 'true');
@@ -62,6 +65,7 @@ if (typeof window !== 'undefined') {
     if (savedOutlineVisible !== null) outlineVisibleStore.set(savedOutlineVisible === 'true');
     if (savedOutlineWidth > 0) outlineWidthStore.set(savedOutlineWidth);
     if (savedDriveViewMode === 'grid' || savedDriveViewMode === 'list') driveViewModeStore.set(savedDriveViewMode);
+    if (savedShowRecentItems !== null) showRecentItemsStore.set(savedShowRecentItems === 'true');
 
     themeStore.subscribe(value => {
         localStorage.setItem('editor-theme', value);
@@ -79,6 +83,7 @@ if (typeof window !== 'undefined') {
     outlineVisibleStore.subscribe(value => localStorage.setItem('outline-visible', value.toString()));
     outlineWidthStore.subscribe(value => localStorage.setItem('outline-width', value.toString()));
     driveViewModeStore.subscribe(value => localStorage.setItem('drive-view-mode', value));
+    showRecentItemsStore.subscribe(value => localStorage.setItem('show-recent-items', value.toString()));
     textSizeStore.subscribe(value => {
         localStorage.setItem('text-size', value);
         document.documentElement.dataset.textSize = value;

@@ -6,9 +6,10 @@ The drive is the first thing you see after signing in. It holds everything you o
 
 ## Finding your way around
 
-- **Sidebar** on the left: **Home** (your own files), **New** (start from a [template](templates.md)), **Shared** (things other people shared with you), **Starred**, **Trash**, your [team spaces](teams.md), **Packages**, and a link to Typst Universe. At the bottom you can see how much storage you use and which version of Typserif is running. Collapse the sidebar with the button at the bottom.
+- **Sidebar** on the left: **Home** (your own files), **Recents** (what you opened last), **New** (start from a [template](templates.md)), **Shared** (things other people shared with you), **Starred**, **Trash**, your [team spaces](teams.md), **Packages**, and a link to Typst Universe. At the bottom you can see how much storage you use and which version of Typserif is running. Collapse the sidebar with the button at the bottom.
 - **Search bar** in the top bar. See [Searching](#searching).
-- **Continue where you left off** at the top of **Home**: the last six documents, drawings and projects you opened, newest first, on any device. Items you can no longer open are left out.
+- **Recents** in the sidebar: the last 24 documents, drawings, projects and files such as PDFs and Markdown you opened, newest first, on any device. Items you can no longer open are left out. Hide it in **Settings → Appearance** with **Recent items**.
+- **Back** in an editor returns to the folder the item is in. Each folder has its own address, so you can bookmark it, refresh the page and use the back button of your browser.
 - **Header** under it: where you are, then on the same row the sort controls, **Upload**, and **New**. Sort by name, date or size, flip the order, and switch between a grid of cards and a compact list. **New** opens a small panel. Under **Create**, choose a document, a LaTeX document, a project, a [drawing](drawings.md), something [from a template](templates.md) or a folder. Under **Import**, bring in a file, a ZIP archive or a Git repository.
 
 Typserif remembers your view, sort order and sidebar choice in your browser.
@@ -72,18 +73,25 @@ Inside the editor, choose **File → Make a Copy** to copy the document or proje
 
 ## Uploaded files
 
-Images, fonts, PDFs and other files you upload appear alongside your documents. Uploading a `.typ` file creates a Typst document, uploading a `.tex` file creates a LaTeX document, and uploading an `.excalidraw` file creates a [drawing](drawings.md). If a file cannot be uploaded, the drive tells you which one and why.
+Images, fonts, PDFs and other files you upload appear alongside your documents. Uploading a `.typ` file creates a Typst document, uploading a `.tex` file creates a LaTeX document, and uploading an `.excalidraw` file creates a [drawing](drawings.md). A panel in the corner shows the progress of each file. If a file cannot be uploaded, the panel tells you which one and why.
 
 - Images and PDFs open in a viewer. Use the arrow keys to move between files and ++plus++ or ++minus++ to zoom.
 - Fonts are used automatically by every document. See [Fonts and images](fonts-and-images.md).
 - **Rename** and **Delete** are on each file. Documents refer to files by name, so renaming a file means updating the documents that use it.
 - **Replace** uploads a new version of a file but keeps its name, so every document that uses it picks up the change.
 
+## Right-click menu
+
+Right-click an empty part of the drive to upload files, create a document, project, drawing or folder, select everything or refresh.
+
+Right-click an item to open, share, tag, star, download, export, rename, duplicate or delete it. The menu only lists what you are allowed to do. **Starred** keeps the browser's own menu.
+
 ## Selecting several items
 
 Select items to delete, move or star them together.
 
 - Hover over an item and tick its checkbox, or hold ++ctrl++ (++cmd++ on a Mac) and click it.
+- Press the mouse button on an empty spot and drag a box over the items. The page scrolls when you reach its top or bottom edge. Hold ++ctrl++ or ++shift++ while you start to add to what is already selected, and press ++esc++ to cancel. In the list view, start beside or below the list. Dragging an item itself still moves it.
 - Hold ++shift++ and click to select everything between the last item you picked and this one.
 - While anything is selected, clicking an item adds it to the selection or removes it instead of opening it.
 - ++ctrl+a++ selects everything in the folder. ++esc++ or clicking an empty spot clears the selection.
@@ -140,7 +148,7 @@ Deleting a document, project, folder or file moves it to the **Trash** in the si
 - Items in the trash still count toward your storage until they are gone.
 - Files you uploaded into a document stay in your drive when the document is deleted. Delete them separately if you no longer need them.
 
-Team spaces have their own trash, shown while you are working in the team. Viewers can look but not restore or delete. Items deleted from Typserif Desktop go to the trash too.
+Team spaces have their own trash. If you are in a team, choose **Home** or a team at the top of the Trash page to switch between them. Viewers can look but not restore or delete. Items deleted from Typserif Desktop go to the trash too.
 
 ## Details about an item
 
@@ -158,9 +166,58 @@ Download a folder or project as a ZIP file from its download button. To get a fi
 - Projects inside a folder get their own folder in the ZIP.
 - If two files would have the same name, a number is added, such as `notes (2).typ`.
 
+## PDF files
+
+Open a PDF in the drive or in a project to read and edit it. The toolbar can:
+
+- highlight, underline and strike through text
+- select and copy text with the select tool. A small bar offers highlight, underline, strike through, note and copy for the selected text
+- draw freely, and add rectangles, ellipses, lines and arrows
+- type text on the page and add notes
+- select, move, recolor, erase, undo and redo
+
+Notes are shown beside the page, level with their icon. Select one to edit it. On a narrow window, double-click the icon instead.
+
+Right-click the page, selected text or a mark for the actions that fit it.
+
+Changes save on their own a moment after you stop, or with `Ctrl+S`. They are saved in the PDF as annotations, so other PDF apps show them, and you can still move or remove them here later. The text that is already in the PDF cannot be rewritten.
+
+The download button exports the PDF in two ways:
+
+- **PDF with annotations**: a normal PDF that opens in any PDF app
+- **Typserif file (.tys)**: the PDF and its annotations in one file. Upload it to a drive or open it in the desktop app to keep editing. Other apps cannot open it
+
+Protected PDFs can only be viewed. Editing a signed PDF makes its signature invalid, so Typserif asks first.
+
+## Markdown files
+
+Choose **New → Markdown file**, or open any uploaded `.md` or `.markdown` file, to edit it in the browser with a formatting toolbar, an outline and a live preview.
+
+- Changes save by themselves shortly after you stop typing, or right away with ++ctrl+s++.
+- Choose **Image** in the toolbar to pick a picture from anywhere in your drive or to upload one. You can also paste or drop a picture into the text. Pictures are linked by their place in the drive, such as `![Plot](../figures/plot.png)`, so moving or renaming one breaks the link. Images from other websites are not loaded.
+- One person edits at a time. If the file was changed somewhere else, nothing is overwritten: choose **Keep my version** or **Load the other version**.
+- People who can only view the folder see the preview.
+
+To write Markdown together at the same time, with comments, put the file in a [project](projects.md).
+
+## Other files
+
+Every file except images, audio, video and fonts opens as a full page. Text and code files can be edited. Word files (`.docx`) show their text and tables without pictures, and ZIP files list what is inside. Anything else can be downloaded from its page.
+
+## CSV and Excel files
+
+Open a `.csv`, `.tsv` or `.xlsx` file to see it as a full page table, with a tab for each Excel sheet. To put it in a document or project, choose **Insert → Table from file**, or type `/csv` in the editor.
+
+- Pick the columns to show, and mark the highest or lowest value of a column in bold.
+- In Typst, the table follows the file. In LaTeX, it holds the values from the moment you insert it.
+- An Excel sheet is saved as a CSV copy, such as `results.xlsx.Main.csv`. The copy updates when you open the document or project after the Excel file changed, so change the numbers in Excel and not in the copy.
+- Older `.xls` files are not supported. Save them as `.xlsx` first.
+
 ## Importing
 
-Choose **New → Import** to turn a Word (`.docx`), LaTeX (`.tex`), Markdown (`.md`) or web page (`.html`) file into a Typst document. The result usually needs a little tidying, but saves a lot of retyping.
+Choose **New → Files**, or **Upload**, to add files of any kind as they are, such as PDF, CSV, Excel, images or data. A `.typ` or `.tex` file becomes a document, and an `.excalidraw` file becomes a drawing.
+
+Choose **New → Convert to Typst** to turn a Word (`.docx`), LaTeX (`.tex`), Markdown (`.md`) or web page (`.html`) file into a Typst document. The result usually needs a little tidying, but saves a lot of retyping.
 
 To keep a `.tex` file as LaTeX instead of converting it, use **Upload**.
 

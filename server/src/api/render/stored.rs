@@ -6,13 +6,17 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 
+use crate::api::access::{self, CompileReader, Needed};
 use crate::api::authentication::{authenticate, ApiScope};
 use crate::api::options::{bad_request, page_image, RenderFormat, ALL_FORMATS};
 use crate::api::render::render_to_response;
 use crate::compile::render::PageImage;
+use crate::compile::compiler::ProjectInput;
 use crate::compile::latex;
 use crate::drive::documents::versions::current_text;
-use crate::sharing::access::{self, AccessRole};
+use crate::drive::models::{Document, Project};
+use crate::drive::projects::{assemble_project, ProjectReader};
+use crate::packages::imports::{attach_imported, reader_account};
 use crate::AppState;
 
 #[derive(Deserialize)]
@@ -32,6 +36,20 @@ fn not_found(label: &str) -> Response {
     (StatusCode::NOT_FOUND, format!("{label} not found")).into_response()
 }
 
+pub async fn document_input(state: &AppState, document: &Document, text: String, reader: &CompileReader) -> ProjectInput {
+    let files = crate::drive::documents::assets::compile_files(state, document, reader.role, &reader.user, Some(&text)).await;
+    let mut input = latex::document_input(document, text, files);
+    attach_imported(state, &mut input, &reader_account(&document.owner_id, reader.role, &reader.user)).await;
+    crate::drive::drawing_images::resolve(state, &mut input).await;
+    input
+}
+
+pub async fn project_input(state: &AppState, project: &Project, texts: HashMap<String, String>, reader: &CompileReader) -> ProjectInput {
+    let mut input = assemble_project(state, project, texts, ProjectReader::for_role(reader.role, &reader.user)).await;
+    crate::drive::drawing_images::resolve(state, &mut input).await;
+    input
+}
+
 pub async fn render_document(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -47,18 +65,16 @@ pub async fn render_document(
         Err(response) => return response,
     };
 
-    let account = Some(caller.account_id);
-    let document = match access::document_role(&state, &document_id, &account).await {
-        Some((document, AccessRole::Owner)) if !latex::is_drawing(&document) => document,
+    let opened = match access::open_document(&state, &caller, &document_id, Needed::View).await {
+        Ok(opened) if !latex::is_drawing(&opened.item) => opened,
         _ => return not_found("Document"),
     };
+    let reader = opened.reader(&caller);
+    let document = opened.item;
 
     let text = current_text(&state, &document.id).await.unwrap_or_default();
-    let files = crate::drive::documents::assets::compile_files(&state, &document, AccessRole::Owner, &account, Some(&text)).await;
     let source = (!latex::is_latex(&document)).then_some(text.as_str());
-    let mut input = latex::document_input(&document, text.clone(), files);
-    crate::packages::imports::attach_imported(&state, &mut input, &document.owner_id).await;
-    crate::drive::drawing_images::resolve(&state, &mut input).await;
+    let input = document_input(&state, &document, text.clone(), &reader).await;
     render_to_response(input, format, image, source).await
 }
 
@@ -77,13 +93,12 @@ pub async fn render_project(
         Err(response) => return response,
     };
 
-    let account = Some(caller.account_id);
-    let project = match access::project_access(&state, &project_id, &account).await {
-        Some((project, AccessRole::Owner)) => project,
-        _ => return not_found("Project"),
+    let opened = match access::open_project(&state, &caller, &project_id, Needed::View).await {
+        Ok(opened) => opened,
+        Err(response) => return response,
     };
+    let reader = opened.reader(&caller);
 
-    let mut input = crate::drive::projects::assemble_project(&state, &project, HashMap::new(), crate::drive::projects::ProjectReader::Owner).await;
-    crate::drive::drawing_images::resolve(&state, &mut input).await;
+    let input = project_input(&state, &opened.item, HashMap::new(), &reader).await;
     render_to_response(input, format, image, None).await
 }

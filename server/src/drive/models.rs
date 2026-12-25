@@ -39,7 +39,9 @@ pub struct Document {
     pub owner_id: String,
     pub folder_id: Option<String>,
     pub title: String,
-    pub thumbnail_svg: Option<String>,
+    #[serde(default)]
+    #[sqlx(default)]
+    pub has_thumbnail: i64,
     pub public_role: Option<String>,
     #[serde(skip)]
     #[sqlx(default)]
@@ -67,7 +69,6 @@ pub struct Project {
     pub folder_id: Option<String>,
     pub name: String,
     pub entrypoint: String,
-    pub thumbnail_svg: Option<String>,
     pub public_role: Option<String>,
     #[serde(skip)]
     #[sqlx(default)]

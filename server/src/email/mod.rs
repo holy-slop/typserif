@@ -77,7 +77,7 @@ fn env_value(name: &str) -> Option<String> {
 }
 
 fn disabled(problem: String) -> Mailer {
-    tracing::warn!("Email is disabled: {problem}");
+    tracing::warn!("Turned off: {problem}");
     Mailer { config: None, transport: None, problem: Some(problem) }
 }
 
@@ -139,7 +139,7 @@ impl Mailer {
         };
         match build_transport(&config, username, password) {
             Ok(transport) => {
-                tracing::info!("Email enabled through {}:{}", config.host, config.port);
+                tracing::info!("Sending through {}:{}", config.host, config.port);
                 Self { config: Some(config), transport: Some(transport), problem: None }
             }
             Err(problem) => disabled(problem),

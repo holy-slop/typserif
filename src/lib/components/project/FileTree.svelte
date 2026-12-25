@@ -72,6 +72,7 @@
 		if (lower.endsWith('.txt')) return 'mdi:file-document-outline';
 		const preview = previewKindFor(file.mime_type, file.path);
 		if (preview === 'image') return 'mdi:image-outline';
+		if (preview === 'table') return 'mdi:table';
 		if (preview === 'pdf') return 'mdi:file-pdf-box';
 		if (lower.endsWith('.ttf') || lower.endsWith('.otf')) return 'mdi:format-font';
 		return 'mdi:file-outline';

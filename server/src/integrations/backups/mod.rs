@@ -1,3 +1,4 @@
+mod checked_connector;
 mod destinations;
 
 use std::time::Duration;
@@ -103,6 +104,10 @@ fn validate(request: &TargetRequest) -> Result<(), ApiError> {
     }
 }
 
+fn destination_changed(current: &TargetRow, request: &TargetRequest) -> bool {
+    current.kind != request.kind || current.location != request.location || current.username.as_deref().unwrap_or_default() != request.username.trim()
+}
+
 async fn can_manage(state: &AppState, account_id: &str, user_id: &str) -> bool {
     account_id == user_id || membership(state, account_id, user_id).await.is_some_and(|role| role.can_change_content())
 }
@@ -200,6 +205,9 @@ pub async fn update_target(
     validate(&request)?;
     let sealed = match request.secret.as_deref().filter(|secret| !secret.is_empty()) {
         Some(secret) => Some(sealed_secrets::seal(&state.key, SECRET_NAME, secret)),
+        None if destination_changed(&current, &request) => {
+            return Err(bad_request("Enter the password or secret key again when you change where the backup goes"));
+        }
         None => current.sealed_secret,
     };
     sqlx::query(sql(

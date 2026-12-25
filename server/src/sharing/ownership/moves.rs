@@ -63,29 +63,19 @@ pub async fn item_size(state: &AppState, kind: ShareKind, item_id: &str, owner_i
             .await
         }
         ShareKind::Folder => {
-            let mut total = 0;
-            for folder_id in folder_tree(state, item_id, owner_id).await? {
-                total += single_size(
-                    state,
-                    "SELECT CAST(COALESCE(SUM(LENGTH(content)), 0) AS BIGINT) FROM documents WHERE folder_id = $1 AND owner_id = $2",
-                    &[&folder_id, owner_id],
-                )
-                .await?;
-                total += single_size(
-                    state,
-                    "SELECT CAST(COALESCE(SUM(size_bytes), 0) AS BIGINT) FROM files WHERE folder_id = $1 AND owner_id = $2",
-                    &[&folder_id, owner_id],
-                )
-                .await?;
-                total += single_size(
-                    state,
-                    "SELECT CAST(COALESCE(SUM(LENGTH(f.content)), 0) AS BIGINT) FROM project_files f \
-                     INNER JOIN projects p ON p.id = f.project_id WHERE p.folder_id = $1 AND p.owner_id = $2",
-                    &[&folder_id, owner_id],
-                )
-                .await?;
-            }
-            Ok(total)
+            single_size(
+                state,
+                "WITH RECURSIVE tree(id, owner_id) AS ( \
+                     SELECT id, owner_id FROM folders WHERE id = $1 AND owner_id = $2 \
+                     UNION ALL SELECT f.id, f.owner_id FROM folders f INNER JOIN tree ON f.parent_id = tree.id AND f.owner_id = tree.owner_id \
+                 ) SELECT CAST( \
+                 COALESCE((SELECT SUM(LENGTH(d.content)) FROM documents d WHERE d.owner_id = $3 AND d.folder_id IN (SELECT id FROM tree)), 0) \
+                 + COALESCE((SELECT SUM(fl.size_bytes) FROM files fl WHERE fl.owner_id = $4 AND fl.folder_id IN (SELECT id FROM tree)), 0) \
+                 + COALESCE((SELECT SUM(LENGTH(pf.content)) FROM project_files pf INNER JOIN projects p ON p.id = pf.project_id \
+                 WHERE p.owner_id = $5 AND p.folder_id IN (SELECT id FROM tree)), 0) AS BIGINT)",
+                &[item_id, owner_id, owner_id, owner_id, owner_id],
+            )
+            .await
         }
     }
 }

@@ -1,5 +1,9 @@
 use super::{Column, CopyRule, Table, plain, created_at, required_reference};
 
+const fn counter(name: &'static str) -> Column {
+    Column { name, definition: "{integer} NOT NULL DEFAULT 0", copy: CopyRule::DefaultWhenNull("0") }
+}
+
 pub const TABLES: &[Table] = &[
     Table {
         name: "api_keys",
@@ -14,6 +18,29 @@ pub const TABLES: &[Table] = &[
             Column { name: "rate_limit", definition: "{integer} NOT NULL DEFAULT 0", copy: CopyRule::DefaultWhenNull("0") },
             Column { name: "scopes", definition: "TEXT NOT NULL DEFAULT 'render'", copy: CopyRule::DefaultWhenNull("'render'") },
             plain("expires_at", "TEXT"),
+            Column { name: "include_shared", definition: "{integer} NOT NULL DEFAULT 0", copy: CopyRule::DefaultWhenNull("0") },
+            Column { name: "limited_items", definition: "{integer} NOT NULL DEFAULT 0", copy: CopyRule::DefaultWhenNull("0") },
+        ],
+        constraints: &[],
+    },
+    Table {
+        name: "api_key_items",
+        columns: &[
+            required_reference("key_id", "api_keys", "TEXT NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE"),
+            plain("kind", "TEXT NOT NULL"),
+            plain("item_id", "TEXT NOT NULL"),
+        ],
+        constraints: &["PRIMARY KEY (key_id, kind, item_id)"],
+    },
+    Table {
+        name: "api_connect_codes",
+        columns: &[
+            plain("id", "TEXT PRIMARY KEY"),
+            required_reference("user_id", "users", "TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE"),
+            plain("code_hash", "TEXT NOT NULL UNIQUE"),
+            plain("request", "TEXT NOT NULL"),
+            created_at("created_at"),
+            plain("expires_at", "TEXT NOT NULL"),
         ],
         constraints: &[],
     },
@@ -34,8 +61,24 @@ pub const TABLES: &[Table] = &[
             required_reference("key_id", "api_keys", "TEXT NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE"),
             plain("date", "TEXT NOT NULL"),
             Column { name: "count", definition: "{integer} NOT NULL DEFAULT 1", copy: CopyRule::DefaultWhenNull("1") },
+            counter("failed"),
+            counter("rejected"),
+            counter("total_ms"),
         ],
         constraints: &["PRIMARY KEY (key_id, date)"],
+    },
+    Table {
+        name: "api_key_endpoint_usage",
+        columns: &[
+            required_reference("key_id", "api_keys", "TEXT NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE"),
+            plain("date", "TEXT NOT NULL"),
+            plain("endpoint", "TEXT NOT NULL"),
+            counter("count"),
+            counter("failed"),
+            counter("rejected"),
+            counter("total_ms"),
+        ],
+        constraints: &["PRIMARY KEY (key_id, date, endpoint)"],
     },
     Table {
         name: "api_key_usage_detail",
@@ -43,6 +86,9 @@ pub const TABLES: &[Table] = &[
             required_reference("key_id", "api_keys", "TEXT NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE"),
             plain("minute", "TEXT NOT NULL"),
             Column { name: "count", definition: "{integer} NOT NULL DEFAULT 1", copy: CopyRule::DefaultWhenNull("1") },
+            counter("failed"),
+            counter("rejected"),
+            counter("total_ms"),
         ],
         constraints: &["PRIMARY KEY (key_id, minute)"],
     },
@@ -98,6 +144,14 @@ pub const TABLES: &[Table] = &[
             created_at("created_at"),
         ],
         constraints: &["UNIQUE (package_id, version)"],
+    },
+    Table {
+        name: "retired_package_versions",
+        columns: &[
+            plain("package", "TEXT PRIMARY KEY"),
+            created_at("created_at"),
+        ],
+        constraints: &[],
     },
     Table {
         name: "package_files",

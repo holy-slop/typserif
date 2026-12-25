@@ -230,9 +230,7 @@ pub async fn revoke_user_sessions(
         .map_err(crate::http::server_errors::hidden)?
         .ok_or((StatusCode::NOT_FOUND, "User not found".to_string()))?;
 
-    let revoked = crate::accounts::sessions::end_all_sessions(&state, &user_id, None).await?;
-    crate::sharing::access::revoke_user_sessions(&state, &user_id).await;
-    crate::desktop::tokens::revoke_all_devices(&state, &user_id).await.map_err(crate::http::server_errors::hidden)?;
+    let revoked = crate::accounts::credentials::revoke_access(&state, &user_id).await?;
     audit::record(&state, &requester_id, &client, "user.sign_out_everywhere", &existing.username, "").await;
 
     Ok(Json(serde_json::json!({ "revoked": revoked })))

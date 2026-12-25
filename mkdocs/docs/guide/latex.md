@@ -31,7 +31,7 @@ Start writing here.
 \end{document}
 ```
 
-Uploading a `.tex` file with **Upload** also creates a LaTeX document. **New → Import** is different: it converts the `.tex` file into a Typst document with Pandoc.
+Uploading a `.tex` file with **Upload** also creates a LaTeX document. **New → Convert to Typst** is different: it converts the `.tex` file into a Typst document with Pandoc.
 
 LaTeX documents show a **LaTeX** badge on their card in the drive.
 

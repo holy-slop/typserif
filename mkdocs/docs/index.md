@@ -6,9 +6,6 @@ You run Typserif on your own server, so your documents stay with you.
 
 ![The Typserif editor with a live preview](assets/previews/editor.png)
 
-!!! info "TypstDrive is now Typserif"
-    Typserif used to be called TypstDrive. The repository is now [sudotea/Typserif](https://github.com/sudotea/Typserif) and the Docker image is `ghcr.io/sudotea/typserif`. Installs that use `ghcr.io/sirblobby/typserif` should [switch to the new image](self-hosting/updates-and-backups.md#moving-to-the-sudotea-image). Existing installs keep their data: see [moving from TypstDrive](self-hosting/updates-and-backups.md#moving-from-typstdrive). Share ideas in [issue #43](https://github.com/sudotea/Typserif/issues/43) or on the [Discord](https://discord.gg/gRsKdTYj7A).
-
 !!! info "Not an official Typst product"
     Typserif is a community project. It is not affiliated with, endorsed by, or supported by the official Typst project. It uses the open-source Typst compiler to turn your writing into finished documents. See [About and disclaimer](about.md).
 
@@ -55,6 +52,9 @@ You run Typserif on your own server, so your documents stay with you.
 
 **Take it offline**
 :   The [Typserif Desktop](guide/desktop.md) app keeps your Typserif documents in sync on your computer.
+
+**Connect AI apps**
+:   With [Typserif MCP](guide/mcp.md), apps such as Claude, ChatGPT and Gemini can read, review or edit your documents, with only the permissions you choose.
 
 ## Where to go next
 

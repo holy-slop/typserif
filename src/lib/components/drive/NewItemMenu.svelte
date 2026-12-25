@@ -1,16 +1,6 @@
-<script lang="ts" module>
-    export type NewItem = {
-        label: string;
-        description: string;
-        icon: string;
-        color: string;
-        busy?: boolean;
-        action: () => void;
-    };
-</script>
-
 <script lang="ts">
     import Icon from '@iconify/svelte/dist/OfflineIcon.svelte';
+    import type { NewItem } from '#lib/ts/drive/create-items';
 
     let { createItems, importItems, onClose }: {
         createItems: NewItem[];

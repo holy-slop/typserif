@@ -133,7 +133,7 @@ export const STARTER_HOMEPAGE = `<style>
   .chip { display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .8rem; border: 1px solid var(--color-line); border-radius: .2rem; background: var(--color-surface); font-size: .88rem; }
   .chip b { color: var(--color-accent); font-weight: 600; }
   .welcome { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; }
-  .repos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+  .repos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 1rem; }
   .repo { display: flex; flex-direction: column; gap: .5rem; color: var(--color-ink); }
   .repo:hover { text-decoration: none; border-color: var(--color-accent); }
   .repo .name { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
@@ -506,6 +506,7 @@ as shown by Einstein~<span class="key">\\cite</span>{einstein1905}.
         <span class="chip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><b>Excalidraw</b></span>
         <span class="chip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg><b>Typst Universe</b></span>
         <span class="chip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="1"/><path d="M8 21h8M12 17v4"/></svg><b>Desktop app</b></span>
+        <span class="chip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/></svg><b>AI apps through MCP</b></span>
         <span class="chip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg><b>Render API</b></span>
       </div>
     </div>
@@ -527,6 +528,11 @@ as shown by Einstein~<span class="key">\\cite</span>{einstein1905}.
           <span class="name"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-1.97c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg> Typserif Desktop</span>
           <p class="ts-muted ts-small">The desktop app for Linux, Windows and macOS. Write offline and sync with this server when you are back online.</p>
           <span class="link">github.com/sudotea/typserif-desktop</span>
+        </a>
+        <a class="ts-card repo" href="https://github.com/sudotea/typserif-mcp" target="_blank" rel="noopener">
+          <span class="name"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-1.97c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg> Typserif MCP</span>
+          <p class="ts-muted ts-small">Connect AI apps such as Claude, ChatGPT and Gemini to your documents. You choose what each app may do.</p>
+          <span class="link">github.com/sudotea/typserif-mcp</span>
         </a>
         <a class="ts-card repo" href="https://sudotea.github.io/Typserif/" target="_blank" rel="noopener">
           <span class="name"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg> Documentation</span>
@@ -560,6 +566,8 @@ as shown by Einstein~<span class="key">\\cite</span>{einstein1905}.
       <a href="https://sudotea.github.io/Typserif/" target="_blank" rel="noopener">Documentation</a>
       <a href="https://github.com/sudotea/Typserif" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/sudotea/typserif-desktop" target="_blank" rel="noopener">Desktop app</a>
+      <a href="https://sudotea.github.io/Typserif/guide/mcp/" target="_blank" rel="noopener">AI apps</a>
+      <a href="https://discord.gg/gRsKdTYj7A" target="_blank" rel="noopener">Discord</a>
     </span>
   </div>
 </footer>

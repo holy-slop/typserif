@@ -9,7 +9,7 @@
     import StarButton from '#lib/components/drive/stars/StarButton.svelte';
     import ReplaceFileButton from './ReplaceFileButton.svelte';
     import SelectCheckbox from './SelectCheckbox.svelte';
-    import type { ItemSelection } from '#lib/ts/drive/selection.svelte';
+    import { entryKey, type ItemSelection } from '#lib/ts/drive/selection.svelte';
 
     type RenameType = 'document' | 'folder' | 'file' | 'project';
 
@@ -130,7 +130,7 @@
         <div
             role="row"
             tabindex="0"
-            data-drive-item
+            data-drive-item={entryKey(entry)}
             aria-selected={selection?.selected}
             draggable={!readOnly && !isFolder}
             ondragstart={(e) => startDrag(e, entry)}
@@ -153,7 +153,7 @@
                     <Icon icon={typeIcons[type].icon} class="text-xl flex-shrink-0 {typeIcons[type].color}" />
                 {/if}
                 <span class="truncate text-[var(--color-ink)] font-medium" title={itemName(entry.item)}>{itemName(entry.item)}</span>
-                <TagChips kind={entry.category} id={entry.item.id} compact />
+                <TagChips kind={entry.category} id={entry.item.id} limit={3} />
                 {#if entry.category === 'document' || entry.category === 'project'}
                     <StarButton kind={entry.category} id={entry.item.id} name={itemName(entry.item)} sizeClass="text-sm" />
                 {/if}

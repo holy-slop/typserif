@@ -21,12 +21,13 @@ pub struct FolderSummary {
 
 pub async fn list_folders(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Vec<FolderSummary>>, Response> {
     let caller = authenticate(&state, &headers, ApiScope::Read).await?;
-    sqlx::query_as::<_, FolderSummary>(sql(
+    let mut folders = sqlx::query_as::<_, FolderSummary>(sql(
         "SELECT id, parent_id, name, color, created_at FROM folders WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY name ASC",
     ))
     .bind(&caller.account_id)
     .fetch_all(&state.db)
     .await
-    .map(Json)
-    .map_err(database_error)
+    .map_err(database_error)?;
+    folders.retain(|folder| caller.may_use_folder(Some(&folder.id)));
+    Ok(Json(folders))
 }

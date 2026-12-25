@@ -16,6 +16,10 @@ use crate::AppState;
 
 const MAX_CLIENT_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 
+fn accepts_compressed(params: &HashMap<String, String>) -> bool {
+    params.get("compressed").is_some_and(|value| value == "1")
+}
+
 pub async fn document_preview(
     ws: WebSocketUpgrade,
     Path(document_id): Path<String>,
@@ -27,7 +31,7 @@ pub async fn document_preview(
 ) -> Response {
     let (user_id, device_token_id) = socket_user(&state, &jar, &params).await;
     let role = access::document_role(&state, &document_id, &user_id).await.map(|(_, role)| role);
-    open(ws, state, LiveTarget::Document(document_id), user_id, device_token_id, role, login, &client)
+    open(ws, state, LiveTarget::Document(document_id), user_id, device_token_id, role, login, &client, accepts_compressed(&params))
 }
 
 pub async fn project_preview(
@@ -41,7 +45,7 @@ pub async fn project_preview(
 ) -> Response {
     let (user_id, device_token_id) = socket_user(&state, &jar, &params).await;
     let role = access::project_access(&state, &project_id, &user_id).await.map(|(_, role)| role);
-    open(ws, state, LiveTarget::Project(project_id), user_id, device_token_id, role, login, &client)
+    open(ws, state, LiveTarget::Project(project_id), user_id, device_token_id, role, login, &client, accepts_compressed(&params))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -54,6 +58,7 @@ fn open(
     role: Option<AccessRole>,
     login: ConnectionLogin,
     client: &ClientInfo,
+    compresses: bool,
 ) -> Response {
     let Some(role) = role else {
         return access::forbidden().into_response();
@@ -75,7 +80,7 @@ fn open(
     let viewer = Viewer { user_id, role, grants: login.grants, compile_owner };
     ws.max_message_size(MAX_CLIENT_MESSAGE_BYTES).on_upgrade(move |websocket| async move {
         let session = access::register_session(&state, target.resource(), live_client).await;
-        socket::run(websocket, state.clone(), target, viewer, slot, session.revoked).await;
+        socket::run(websocket, state.clone(), target, viewer, slot, compresses, session.revoked).await;
         access::unregister_session(&state, &session.resource, session.session_id).await;
     })
 }

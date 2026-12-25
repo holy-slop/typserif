@@ -5,12 +5,11 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use axum_extra::extract::cookie::SignedCookieJar;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::accounts::signed_in::ActingAccount;
+use crate::accounts::signed_in::{ActingAccount, SignedInUser};
 use crate::{
     desktop::devices::{notify_devices, DeviceEvent},
     sharing::ownership::moves::{item_size, transfer_item},
@@ -40,8 +39,9 @@ pub struct TransferView {
     pub to_user_id: String,
     pub to_username: String,
     pub created_at: String,
-    #[sqlx(default)]
     pub item_name: Option<String>,
+    #[serde(skip)]
+    is_valid: i64,
 }
 
 #[derive(Serialize)]
@@ -60,30 +60,25 @@ pub struct ShareInfo {
 }
 
 const TRANSFER_COLUMNS: &str = "SELECT t.id, t.item_kind, t.item_id, t.from_user_id, sender.username AS from_username, \
-     t.to_user_id, receiver.username AS to_username, t.created_at \
+     t.to_user_id, receiver.username AS to_username, t.created_at, COALESCE(d.title, p.name, f.name) AS item_name, \
+     CAST(CASE WHEN COALESCE(d.owner_id, p.owner_id, f.owner_id) = t.from_user_id AND ( \
+         EXISTS (SELECT 1 FROM collaborators c WHERE c.document_id = d.id AND c.user_id = t.to_user_id) \
+         OR EXISTS (SELECT 1 FROM project_collaborators c WHERE c.project_id = p.id AND c.user_id = t.to_user_id) \
+         OR EXISTS (SELECT 1 FROM folder_collaborators c WHERE c.folder_id = f.id AND c.user_id = t.to_user_id) \
+     ) THEN 1 ELSE 0 END AS BIGINT) AS is_valid \
      FROM ownership_transfers t \
      INNER JOIN users sender ON sender.id = t.from_user_id \
-     INNER JOIN users receiver ON receiver.id = t.to_user_id";
+     INNER JOIN users receiver ON receiver.id = t.to_user_id \
+     LEFT JOIN documents d ON t.item_kind = 'document' AND d.id = t.item_id \
+     LEFT JOIN projects p ON t.item_kind = 'project' AND p.id = t.item_id \
+     LEFT JOIN folders f ON t.item_kind = 'folder' AND f.id = t.item_id";
 
 fn internal_error(error: sqlx::Error) -> ApiError {
     crate::http::server_errors::hidden(error)
 }
 
-fn session_user(jar: &SignedCookieJar) -> Result<String, ApiError> {
-    jar.get("session_user_id")
-        .map(|c| c.value().to_string())
-        .ok_or((StatusCode::UNAUTHORIZED, "Not logged in".to_string()))
-}
-
 fn parse_kind(value: &str) -> Result<ShareKind, ApiError> {
     ShareKind::parse(value).ok_or((StatusCode::BAD_REQUEST, "Unknown item type".to_string()))
-}
-
-fn name_column(kind: ShareKind) -> &'static str {
-    match kind {
-        ShareKind::Document => "title",
-        ShareKind::Project | ShareKind::Folder => "name",
-    }
 }
 
 async fn is_direct_member(state: &AppState, kind: ShareKind, item_id: &str, user_id: &str) -> Result<bool, ApiError> {
@@ -101,29 +96,6 @@ async fn is_direct_member(state: &AppState, kind: ShareKind, item_id: &str, user
     Ok(count > 0)
 }
 
-async fn current_name_and_owner(state: &AppState, kind: ShareKind, item_id: &str) -> Option<(String, String)> {
-    let statement = format!("SELECT {}, owner_id FROM {} WHERE id = $1", name_column(kind), kind.item_table());
-    sqlx::query_as::<_, (String, String)>(sql_owned(statement))
-        .bind(item_id)
-        .fetch_optional(&state.db)
-        .await
-        .ok()
-        .flatten()
-}
-
-async fn still_valid(state: &AppState, transfer: &mut TransferView) -> bool {
-    let Some(kind) = ShareKind::parse(&transfer.item_kind) else {
-        return false;
-    };
-    match current_name_and_owner(state, kind, &transfer.item_id).await {
-        Some((name, owner_id)) if owner_id == transfer.from_user_id => {
-            transfer.item_name = Some(name);
-            is_direct_member(state, kind, &transfer.item_id, &transfer.to_user_id).await.unwrap_or(false)
-        }
-        _ => false,
-    }
-}
-
 async fn fetch_transfers(state: &AppState, condition: &'static str, value: &str) -> Result<Vec<TransferView>, ApiError> {
     let statement = format!("{TRANSFER_COLUMNS} WHERE {condition} ORDER BY t.created_at DESC");
     let transfers = sqlx::query_as::<_, TransferView>(sql_owned(statement))
@@ -133,8 +105,8 @@ async fn fetch_transfers(state: &AppState, condition: &'static str, value: &str)
         .map_err(internal_error)?;
 
     let mut valid = Vec::new();
-    for mut transfer in transfers {
-        if still_valid(state, &mut transfer).await {
+    for transfer in transfers {
+        if transfer.is_valid == 1 {
             valid.push(transfer);
         } else {
             remove_transfer(state, &transfer.id).await?;
@@ -154,10 +126,9 @@ async fn remove_transfer(state: &AppState, transfer_id: &str) -> Result<(), ApiE
 
 pub async fn request_transfer(
     State(state): State<AppState>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
     Json(payload): Json<TransferRequest>,
 ) -> Result<Json<TransferView>, ApiError> {
-    let user_id = session_user(&jar)?;
     let kind = parse_kind(&payload.item_kind)?;
 
     if owner_of(&state, kind, &payload.item_id).await? != user_id {
@@ -196,8 +167,7 @@ pub async fn request_transfer(
         .ok_or((StatusCode::INTERNAL_SERVER_ERROR, "Transfer could not be created".to_string()))
 }
 
-pub async fn list_transfers(State(state): State<AppState>, jar: SignedCookieJar) -> Result<Json<TransferList>, ApiError> {
-    let user_id = session_user(&jar)?;
+pub async fn list_transfers(State(state): State<AppState>, SignedInUser(user_id): SignedInUser) -> Result<Json<TransferList>, ApiError> {
     Ok(Json(TransferList {
         incoming: fetch_transfers(&state, "t.to_user_id = $1", &user_id).await?,
         outgoing: fetch_transfers(&state, "t.from_user_id = $1", &user_id).await?,
@@ -207,9 +177,8 @@ pub async fn list_transfers(State(state): State<AppState>, jar: SignedCookieJar)
 pub async fn accept_transfer(
     State(state): State<AppState>,
     Path(transfer_id): Path<String>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
 ) -> Result<StatusCode, ApiError> {
-    let user_id = session_user(&jar)?;
     let transfer = fetch_transfers(&state, "t.id = $1", &transfer_id)
         .await?
         .pop()
@@ -235,9 +204,8 @@ pub async fn accept_transfer(
 pub async fn cancel_transfer(
     State(state): State<AppState>,
     Path(transfer_id): Path<String>,
-    jar: SignedCookieJar,
+    SignedInUser(user_id): SignedInUser,
 ) -> Result<StatusCode, ApiError> {
-    let user_id = session_user(&jar)?;
     let result = sqlx::query(sql("DELETE FROM ownership_transfers WHERE id = $1 AND $2 IN (from_user_id, to_user_id)"))
         .bind(&transfer_id)
         .bind(&user_id)

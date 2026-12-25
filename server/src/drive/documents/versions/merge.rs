@@ -66,7 +66,7 @@ pub async fn merge_into(state: &AppState, latest: &LatestVersion, version: &NewV
 
     sqlx::query(sql("UPDATE document_versions SET content = $1, user_id = $2, editor_ids = $3, updated_at = $4 WHERE id = $5"))
         .bind(version.content)
-        .bind(version.author_id)
+        .bind(version.author.user_id)
         .bind(&editor_ids)
         .bind(Utc::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string())
         .bind(&latest.id)

@@ -23,12 +23,21 @@ function shortcutsIn(keybinds: Keybinds, ...groups: KeybindGroup[]): Shortcut[] 
         .map((action) => ({ label: action.label, key: shortcutText(keybinds[action.id]) }));
 }
 
+const navigationShortcuts: Shortcut[] = [
+    { label: 'Go to definition', key: `${shortcutText('Mod')}-click` },
+    { label: 'Move a section in the outline', key: 'Alt-Up or Alt-Down' }
+];
+
 export function projectShortcuts(keybinds: Keybinds): Shortcut[] {
     return shortcutsIn(keybinds, 'project');
 }
 
 export function editorShortcuts(keybinds: Keybinds, slashCommands: boolean): Shortcut[] {
-    return [...(slashCommands ? [{ label: 'Slash commands', key: '/' }] : []), ...shortcutsIn(keybinds, 'editor', 'language')];
+    return [
+        ...(slashCommands ? [{ label: 'Slash commands', key: '/' }] : []),
+        ...shortcutsIn(keybinds, 'editor', 'language'),
+        ...navigationShortcuts
+    ];
 }
 
 export function allShortcutSections(keybinds: Keybinds, slashCommands: boolean): ShortcutSection[] {

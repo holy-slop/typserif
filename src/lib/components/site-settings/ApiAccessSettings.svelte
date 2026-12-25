@@ -5,9 +5,12 @@
     import SettingsHeader from '#lib/components/settings/SettingsHeader.svelte';
     import SettingsCard from '#lib/components/settings/SettingsCard.svelte';
     import SettingsRow from '#lib/components/settings/SettingsRow.svelte';
+    import ApiPermissionsCard from './api/ApiPermissionsCard.svelte';
+    import PermissionOverrideFields from './api/PermissionOverrideFields.svelte';
+    import { NO_PERMISSION_OVERRIDES, permissionDraft, permissionOverrides, type PermissionDraft, type PermissionOverrides } from '#lib/ts/site/api-overrides';
 
     type ApiLimits = { api_enabled: boolean; rate_limit: number; max_keys: number; daily_quota: number };
-    type ApiOverrides = { api_enabled: boolean | null; rate_limit: number | null; max_keys: number | null; daily_quota: number | null };
+    type ApiOverrides = PermissionOverrides & { api_enabled: boolean | null; rate_limit: number | null; max_keys: number | null; daily_quota: number | null };
     type UserAccess = {
         user_id: string;
         username: string;
@@ -18,7 +21,7 @@
         key_count: number;
         requests_today: number;
     };
-    type OverrideDraft = { access: 'default' | 'enabled' | 'disabled'; rate_limit: string; max_keys: string; daily_quota: string };
+    type OverrideDraft = { access: 'default' | 'enabled' | 'disabled'; rate_limit: string; max_keys: string; daily_quota: string; permissions: PermissionDraft };
 
     let defaults = $state<ApiLimits>({ api_enabled: true, rate_limit: 60, max_keys: 10, daily_quota: 0 });
     let savedDefaults = $state<ApiLimits | null>(null);
@@ -30,7 +33,7 @@
 
     let searchQuery = $state('');
     let editingUserId = $state<string | null>(null);
-    let draft = $state<OverrideDraft>({ access: 'default', rate_limit: '', max_keys: '', daily_quota: '' });
+    let draft = $state<OverrideDraft>({ access: 'default', rate_limit: '', max_keys: '', daily_quota: '', permissions: permissionDraft(NO_PERMISSION_OVERRIDES) });
     let savingUser = $state(false);
     let userError = $state('');
 
@@ -103,7 +106,8 @@
             access: user.overrides.api_enabled === null ? 'default' : user.overrides.api_enabled ? 'enabled' : 'disabled',
             rate_limit: user.overrides.rate_limit?.toString() ?? '',
             max_keys: user.overrides.max_keys?.toString() ?? '',
-            daily_quota: user.overrides.daily_quota?.toString() ?? ''
+            daily_quota: user.overrides.daily_quota?.toString() ?? '',
+            permissions: permissionDraft(user.overrides)
         };
     }
 
@@ -135,6 +139,7 @@
 
     function saveDraft(userId: string) {
         saveUser(userId, {
+            ...permissionOverrides(draft.permissions),
             api_enabled: draft.access === 'default' ? null : draft.access === 'enabled',
             rate_limit: toOptionalNumber(draft.rate_limit),
             max_keys: toOptionalNumber(draft.max_keys),
@@ -143,7 +148,7 @@
     }
 
     function resetUser(userId: string) {
-        saveUser(userId, { api_enabled: null, rate_limit: null, max_keys: null, daily_quota: null });
+        saveUser(userId, { ...NO_PERMISSION_OVERRIDES, api_enabled: null, rate_limit: null, max_keys: null, daily_quota: null });
     }
 
     onMount(load);
@@ -213,6 +218,8 @@
             {/snippet}
         </SettingsCard>
 
+        <ApiPermissionsCard />
+
         <SettingsCard title="Per-user limits" description="Override the defaults for individual accounts. Leave a field empty to use the default.">
             <div class="px-5 py-3">
                 <div class="relative">
@@ -277,6 +284,7 @@
                                 {@render numberField(`keys-${user.user_id}`, 'Maximum keys', draft.max_keys, `Default (${appliedDefaults.max_keys})`, (value) => (draft.max_keys = value))}
                                 {@render numberField(`quota-${user.user_id}`, 'Daily quota (0 = unlimited)', draft.daily_quota, `Default (${formatQuota(appliedDefaults.daily_quota)})`, (value) => (draft.daily_quota = value))}
                             </div>
+                            <PermissionOverrideFields userId={user.user_id} bind:choices={draft.permissions} />
                             <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
                                 {#if userError}
                                     <p class="mr-auto text-xs text-[var(--color-danger)]">{userError}</p>
